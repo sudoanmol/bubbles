@@ -3,6 +3,9 @@ import * as v from 'valibot'
 
 export const MAX_BODY = 4000
 
+/** Entries in a page of a chat's log. */
+export const PAGE = 50
+
 export const ChatId = v.pipe(v.string(), v.regex(/^[0-9a-z]{26,32}$/))
 
 const Body = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_BODY))
@@ -17,18 +20,56 @@ const Emoji = v.pipe(v.string(), v.maxLength(32), v.regex(/^\p{Extended_Pictogra
 const Reply = v.object({ seq: v.number(), sender: v.string(), body: v.string() })
 
 export const MAX_IMAGES = 5
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
-/** An uploaded photo: its storage key (`<uploader id>/<ulid>`, see routes/media.ts) and size, to lay it out unloaded. */
+/** Where an upload lives: `<uploader id>/<ulid>`, see routes/media.ts. */
+const MediaKey = v.pipe(v.string(), v.regex(/^[\w-]{1,64}\/[0-9A-Z]{26}$/))
+
+/** An uploaded photo: its storage key and size, to lay it out unloaded. */
 const Image = v.object({
-  key: v.pipe(v.string(), v.regex(/^[\w-]{1,64}\/[0-9A-Z]{26}$/)),
+  key: MediaKey,
   w: v.pipe(v.number(), v.integer(), v.minValue(1)),
   h: v.pipe(v.number(), v.integer(), v.minValue(1)),
 })
 
 export type Image = v.InferOutput<typeof Image>
 
-/** Where a photo is served from. */
+export const MAX_VOICE_MS = 5 * 60_000
+
+/** Bars in a voice message's waveform. */
+export const PEAKS = 48
+
+/**
+ * An uploaded voice message: its storage key, length, and waveform (PEAKS levels, 0 to 100) measured while recording,
+ * so the chat draws it without downloading or decoding the audio.
+ */
+const Voice = v.object({
+  key: MediaKey,
+  ms: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_VOICE_MS)),
+  peaks: v.pipe(v.array(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100))), v.length(PEAKS)),
+})
+
+export type Voice = v.InferOutput<typeof Voice>
+
+/**
+ * A waveform from the levels (0 to 1) sampled while recording: PEAKS bars, each the loudest level in its stretch,
+ * scaled so the loudest bar is 100. A recording shorter than PEAKS samples repeats them; an empty one is flat.
+ */
+export function peaksOf(levels: number[]) {
+  const n = levels.length
+
+  const bars = Array.from({ length: PEAKS }, (_, i) => {
+    const from = Math.floor((i * n) / PEAKS)
+
+    return n ? Math.max(...levels.slice(from, Math.max(Math.floor(((i + 1) * n) / PEAKS), from + 1))) : 0
+  })
+
+  const top = Math.max(...bars)
+
+  return bars.map((b) => (top > 0 ? Math.round((b / top) * 100) : 0))
+}
+
+/** Where an upload is served from. */
 export const mediaUrl = (key: string) => `/api/media/${key}`
 
 /** The card for a message's first link, filled in by the server once it has fetched the page. */
@@ -80,6 +121,7 @@ const Entry = {
   /** One reaction per person: user id → emoji. */
   reactions: v.record(v.string(), v.string()),
   images: v.array(Image),
+  voice: v.nullable(Voice),
   link: v.nullable(Link),
   rev: v.number(),
 }
@@ -118,12 +160,17 @@ export type GroupEvent =
 export const groupEvent = (body: string) => JSON.parse(body) as GroupEvent
 
 /** The parts of a message that patches change. */
-export type MessageState = Pick<Message, 'body' | 'reply' | 'edited' | 'deleted' | 'reactions' | 'images' | 'link'>
+export type MessageState = Pick<
+  Message,
+  'body' | 'reply' | 'edited' | 'deleted' | 'reactions' | 'images' | 'voice' | 'link'
+>
 
 const OnMessage = { cid: Cid, chat: ChatId, seq: Seq }
 
 export const ClientFrame = v.variant('t', [
-  /** Text, photos with an optional caption, or both. The photos are uploaded before this is sent. */
+  /**
+   * Text, photos with an optional caption, or both; or a voice message on its own. Uploads finish before this is sent.
+   */
   v.pipe(
     v.object({
       t: v.literal('send'),
@@ -132,8 +179,10 @@ export const ClientFrame = v.variant('t', [
       body: Caption,
       reply: v.optional(Seq),
       images: v.optional(v.pipe(v.array(Image), v.maxLength(MAX_IMAGES))),
+      voice: v.optional(Voice),
     }),
-    v.check((f) => f.body !== '' || !!f.images?.length, 'Empty message')
+    v.check((f) => f.body !== '' || !!f.images?.length || !!f.voice, 'Empty message'),
+    v.check((f) => !f.voice || (f.body === '' && !f.images?.length), 'A voice message goes on its own')
   ),
   v.object({ t: v.literal('edit'), ...OnMessage, body: Body }),
   v.object({ t: v.literal('delete'), ...OnMessage }),
@@ -153,8 +202,12 @@ export type Write = Exclude<ClientFrame, { t: 'read' | 'typing' }>
 /** How long after sending a message you can still edit it, as in iMessage and WhatsApp. Deleting has no limit. */
 export const EDIT_WINDOW_MS = 15 * 60_000
 
-export const canEdit = (m: { sender: string; ts: number; deleted: boolean }, uid: string, now: number) =>
-  m.sender === uid && !m.deleted && now - m.ts <= EDIT_WINDOW_MS
+/** A voice message has no text to edit. */
+export const canEdit = (
+  m: { sender: string; ts: number; deleted: boolean; voice: Voice | null },
+  uid: string,
+  now: number
+) => m.sender === uid && !m.deleted && !m.voice && now - m.ts <= EDIT_WINDOW_MS
 
 /** Why the server won't take a frame; sent to the client as an `error` frame. */
 export type Refused = { refused: string }
@@ -170,8 +223,8 @@ export function applyPatch(
   ts: number
 ): MessageState | Refused {
   if (m.deleted) return { refused: 'That message was deleted' }
-  const { body, reply, edited, deleted, reactions, images, link } = m
-  const state = { body, reply, edited, deleted, reactions, images, link }
+  const { body, reply, edited, deleted, reactions, images, voice, link } = m
+  const state = { body, reply, edited, deleted, reactions, images, voice, link }
 
   if (p.t === 'react') {
     const { [uid]: _, ...others } = m.reactions
@@ -185,9 +238,9 @@ export function applyPatch(
   if (p.t === 'edit')
     return canEdit(m, uid, ts)
       ? { ...state, body: p.body, edited: ts, link: link?.url === firstLink(p.body) ? link : null }
-      : { refused: 'Messages can only be edited for 15 minutes' }
+      : { refused: m.voice ? "Voice messages can't be edited" : 'Messages can only be edited for 15 minutes' }
 
-  return { ...state, body: '', reply: null, deleted: true, reactions: {}, images: [], link: null }
+  return { ...state, body: '', reply: null, deleted: true, reactions: {}, images: [], voice: null, link: null }
 }
 
 export const ServerFrame = v.variant('t', [
@@ -259,9 +312,9 @@ export function nextPreview(cur: Preview | null, m: Message): Preview | null {
     : cur
 }
 
-/** A message as one line: photos show as "📷 Photo", or the camera and their caption. */
-export const previewText = (m: Pick<Message, 'body' | 'images'>) =>
-  m.images.length ? `📷 ${m.body || (m.images.length > 1 ? 'Photos' : 'Photo')}` : m.body
+/** A message as one line: photos show as "📷 Photo", or the camera and their caption; voice as "🎤 Voice message". */
+export const previewText = (m: Pick<Message, 'body' | 'images' | 'voice'>) =>
+  m.voice ? '🎤 Voice message' : m.images.length ? `📷 ${m.body || (m.images.length > 1 ? 'Photos' : 'Photo')}` : m.body
 
 /** How far a user has read a chat, and how many messages from others came after that. */
 export type ReadState = { lastSeq: number; readSeq: number; unread: number }

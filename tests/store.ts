@@ -33,6 +33,7 @@ const text = (seq: number, rev = seq, cid = `t${seq}`): Text => ({
   deleted: false,
   reactions: {},
   images: [],
+  voice: null,
   link: null,
   rev,
 })

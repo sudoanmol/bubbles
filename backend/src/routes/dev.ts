@@ -9,6 +9,7 @@ import { HTTPException } from 'hono/http-exception'
 import { authOptions } from '../auth'
 import { user } from '../db/schema'
 import type { AppEnv } from '../env'
+import { isLocal } from '../limits'
 
 // A separate auth instance carries the test helpers, as Better Auth recommends, so the real one never has them.
 const testAuth = betterAuth({ ...authOptions, plugins: [...authOptions.plugins, testUtils()] })
@@ -19,7 +20,7 @@ const testAuth = betterAuth({ ...authOptions, plugins: [...authOptions.plugins, 
  */
 export const dev = new Hono<AppEnv>().get('/login/:username', async (c) => {
   // Keyed off BETTER_AUTH_URL rather than a flag, so it cannot be switched on in production by mistake.
-  if (new URL(c.env.BETTER_AUTH_URL).hostname !== 'localhost') throw new HTTPException(404, { message: 'Not found' })
+  if (!isLocal(c.env)) throw new HTTPException(404, { message: 'Not found' })
 
   const [found] = await drizzle(c.env.DB)
     .select({ id: user.id })

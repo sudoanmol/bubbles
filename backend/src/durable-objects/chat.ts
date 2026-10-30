@@ -4,6 +4,7 @@ import {
   applyPatch,
   firstLink,
   MAX_MEMBERS,
+  PAGE,
   previewText,
   type Ephemeral,
   type GroupEvent,
@@ -20,20 +21,19 @@ import {
 import { unfurl } from '../unfurl'
 import { migrate } from './schema'
 
-const PAGE = 50
-
 /** How long until fan-out is tried again after this object stopped partway, or after a first failure. */
 const RETRY_MS = 5_000
 
 /** The longest wait between retries while a member stays unreachable. */
 const MAX_RETRY_MS = 5 * 60_000
 
-type Row = Omit<Message, 'chat' | 'reply' | 'deleted' | 'reactions' | 'images' | 'link' | 'kind' | 'target'> &
+type Row = Omit<Message, 'chat' | 'reply' | 'deleted' | 'reactions' | 'images' | 'voice' | 'link' | 'kind' | 'target'> &
   ({ kind: 'text' | 'system'; target: null } | { kind: 'patch'; target: number }) & {
     reply: string | null
     deleted: number
     reactions: string
     images: string
+    voice: string | null
     link: string | null
   }
 
@@ -81,6 +81,7 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
        ALTER TABLE member ADD COLUMN left_by TEXT;`,
       `ALTER TABLE event ADD COLUMN images TEXT NOT NULL DEFAULT '[]';
        ALTER TABLE event ADD COLUMN link TEXT;`,
+      'ALTER TABLE event ADD COLUMN voice TEXT;',
     ])
   }
 
@@ -133,6 +134,7 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
         deleted: r.deleted === 1,
         reactions: JSON.parse(r.reactions),
         images: JSON.parse(r.images),
+        voice: r.voice === null ? null : JSON.parse(r.voice),
         link: r.link === null ? null : JSON.parse(r.link),
       }))
   }
@@ -168,6 +170,7 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
         deleted: false,
         reactions: {},
         images: f.images ?? [],
+        voice: f.voice ?? null,
         link: null,
       }
 
@@ -195,7 +198,7 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
   /** Updates the message at `target` in place and appends a patch entry with its new state. */
   patch(target: number, next: MessageState, base: Pick<Message, 'seq' | 'cid' | 'sender' | 'ts'>) {
     this.sql.exec(
-      `UPDATE event SET body = ?, reply = ?, edited = ?, deleted = ?, reactions = ?, images = ?, link = ?, rev = ?
+      `UPDATE event SET body = ?, reply = ?, edited = ?, deleted = ?, reactions = ?, images = ?, voice = ?, link = ?, rev = ?
        WHERE seq = ?`,
       ...columns(next),
       base.seq,
@@ -224,10 +227,10 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
 
         // Edited or deleted while the page loaded, or a card came first.
         if (!m || m.deleted || firstLink(m.body) !== url || m.link?.url === url) return
-        const { body, reply, edited, deleted, reactions, images } = m
+        const { body, reply, edited, deleted, reactions, images, voice } = m
         this.patch(
           seq,
-          { body, reply, edited, deleted, reactions, images, link },
+          { body, reply, edited, deleted, reactions, images, voice, link },
           { seq: this.nextSeq(), cid: crypto.randomUUID(), sender: m.sender, ts: Date.now() }
         )
       })
@@ -237,8 +240,8 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
   /** Appends an entry and fans it out to every member's UserDO. */
   commit(msg: Message) {
     this.sql.exec(
-      `INSERT INTO event (seq, cid, sender, ts, kind, target, rev, body, reply, edited, deleted, reactions, images, link)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO event (seq, cid, sender, ts, kind, target, rev, body, reply, edited, deleted, reactions, images, voice, link)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       msg.seq,
       msg.cid,
       msg.sender,
@@ -275,6 +278,7 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
       deleted: false,
       reactions: {},
       images: [],
+      voice: null,
       link: null,
     }
 
@@ -542,5 +546,6 @@ const columns = (m: MessageState) =>
     m.deleted ? 1 : 0,
     JSON.stringify(m.reactions),
     JSON.stringify(m.images),
+    m.voice && JSON.stringify(m.voice),
     m.link && JSON.stringify(m.link),
   ] as const

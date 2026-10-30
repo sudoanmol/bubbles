@@ -21,6 +21,7 @@ Live at [bubbles.sudoanmol.workers.dev](https://bubbles.sudoanmol.workers.dev).
 - Group admins, renaming, adding and removing people
 - Replies, edits, deletes and emoji reactions
 - Photos
+- Voice messages
 - Link previews
 - Read receipts and unread counts, synced across your devices
 - Typing indicators and online status
@@ -28,7 +29,7 @@ Live at [bubbles.sudoanmol.workers.dev](https://bubbles.sudoanmol.workers.dev).
 - Dark mode
 - Works offline: messages you send go out when you're back online
 
-Still to come: voice messages, search, push notifications, a public latency page and calls. See [Roadmap](#roadmap).
+Still to come: search, push notifications, a public latency page and calls. See [Roadmap](#roadmap).
 
 ## Stack
 
@@ -46,23 +47,45 @@ Still to come: voice messages, search, push notifications, a public latency page
 ## Architecture
 
 ```mermaid
-flowchart TD
-    B["Browser<br/>IndexedDB cache + outbox, one WebSocket"]
-    F["bubbles (frontend Worker)<br/>static SPA, forwards /api/*"]
-    A["bubbles-api (backend Worker)<br/>auth, routes"]
-    U["UserDO, one per user<br/>sockets, inbox, unread counts"]
-    C["ChatDO, one per chat<br/>members, messages, seq"]
-    D[("D1<br/>users, sessions")]
-    R[("R2<br/>photos, link cards")]
-
-    B -->|HTTPS + WebSocket| F
-    F -->|service binding| A
-    A --> D
-    A --> R
-    A -->|socket| U
-    U -->|send| C
-    C -->|fan-out| U
+flowchart LR
+    subgraph browser ["Browser"]
+        UI[React SPA · TanStack Query]
+        IDB[(IndexedDB · log · outbox · cursors)]
+        UI <--> IDB
+    end
+    subgraph edge ["bubbles · public Worker"]
+        ASSETS[Static assets]
+        PROXY["/api/* proxy"]
+    end
+    subgraph api ["bubbles-api · private Worker"]
+        HONO[Hono routes · Better Auth]
+    end
+    subgraph actors ["Durable Objects"]
+        USER["UserDO · one per user<br/>sockets · inbox · unread · presence"]
+        CHAT["ChatDO · one per chat<br/>members · log · seq · fan-out"]
+        LIMIT[LimitDO · auth rate limits]
+    end
+    UI -- "HTTPS" --> ASSETS
+    UI -- "one WebSocket · HTTP sync" --> PROXY
+    PROXY -- "service binding" --> HONO
+    HONO -- "socket" --> USER
+    HONO -- "history · group changes" --> CHAT
+    HONO --> LIMIT
+    USER -- "RPC send · read" --> CHAT
+    CHAT -- "RPC deliver, in order" --> USER
+    HONO --> D1[("D1<br/>users · sessions")]
+    HONO -- "photo and voice uploads" --> R2[("R2<br/>photos · voice · link cards")]
+    CHAT -- "unfurl cache" --> R2
 ```
+
+| Layer   | Where                                 | What it does                                                                                          |
+| ------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Client  | `frontend/src/lib/`                   | Renders from IndexedDB first; the outbox stores every frame before it goes out and replays on connect |
+| Edge    | `frontend/src/worker.ts`              | Serves the SPA before any code runs; forwards `/api/*` over the service binding, no network hop       |
+| API     | `backend/src/routes/`                 | One Hono router per resource; auth, sessions, uploads, the socket upgrade                             |
+| UserDO  | `backend/src/durable-objects/user.ts` | Holds a user's sockets and inbox; one local read loads the chat list                                  |
+| ChatDO  | `backend/src/durable-objects/chat.ts` | The one source of truth for a chat: assigns `seq`, drops repeat `cid`s, fans out to every member      |
+| Storage | D1, R2, DO SQLite                     | D1 for users only; R2 for media and link cards; each chat's log lives in its ChatDO                   |
 
 - **One public origin, private API.** The frontend Worker serves the app and forwards `/api/*` to the backend over a service binding. The backend has no public URL, so cookie auth needs no CORS.
 - **One socket per device.** The user's UserDO holds it. Clients never open a socket per chat.
@@ -188,13 +211,13 @@ CI enforces none of these yet; the latency numbers come with sampling into Analy
 
 ## Roadmap
 
-| Phase | Scope                                                                      | Status              |
-| ----- | -------------------------------------------------------------------------- | ------------------- |
-| 0     | Foundations: workspace, auth, CI                                           | Done                |
-| 1     | DMs end to end                                                             | Done                |
-| 2     | Local-first: IndexedDB, outbox, gap repair, chaos test                     | Done                |
-| 3     | Groups, replies, edits, reactions, receipts, typing, presence, rate limits | Done                |
-| 4     | Photos, link cards, profiles, avatars; voice messages                      | Voice messages left |
-| 5     | Search (FTS5), PWA, web push, per-chat mute                                | Not started         |
-| 6     | Latency sampling, public `/status` page, load tests, cost model            | Not started         |
-| 7     | 1:1 voice and video calls over WebRTC                                      | Not started         |
+| Phase | Scope                                                                      | Status      |
+| ----- | -------------------------------------------------------------------------- | ----------- |
+| 0     | Foundations: workspace, auth, CI                                           | Done        |
+| 1     | DMs end to end                                                             | Done        |
+| 2     | Local-first: IndexedDB, outbox, gap repair, chaos test                     | Done        |
+| 3     | Groups, replies, edits, reactions, receipts, typing, presence, rate limits | Done        |
+| 4     | Photos, link cards, profiles, avatars; voice messages                      | Done        |
+| 5     | Search (FTS5), PWA, web push, per-chat mute                                | Not started |
+| 6     | Latency sampling, public `/status` page, load tests, cost model            | Not started |
+| 7     | 1:1 voice and video calls over WebRTC                                      | Not started |

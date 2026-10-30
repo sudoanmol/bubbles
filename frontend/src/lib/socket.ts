@@ -28,7 +28,7 @@ import {
 import { cursor, toReplay, type LocalMessage, type Pending } from './log'
 import { allOutbox, currentUid, deleteOutbox, saveMessages, saveOutbox } from './store'
 import { startTyping, stopTyping } from './typing'
-import { upload, UploadRefused, type Upload } from './upload'
+import { upload, UploadRefused, type Recording, type Upload } from './upload'
 
 let socket: WebSocket | null = null
 
@@ -79,10 +79,10 @@ let uploadFailures = 0
 let reopen: ReturnType<typeof setTimeout> | undefined
 
 /**
- * Sends an outbox entry once its photos are up (usually already, as they upload when picked). A photo the server
+ * Sends an outbox entry once its files are up (photos usually are, as they upload when picked). A file the server
  * won't take marks the message not sent. Any other upload failure closes the socket, like a failed write on the
  * server, so nothing written after this message overtakes it. It reopens after a pause that doubles while uploads keep
- * failing (`reconnect()` alone would retry at once, photo and all, in a loop), and the outbox then replays in order.
+ * failing (`reconnect()` alone would retry at once, file and all, in a loop), and the outbox then replays in order.
  */
 async function transmit(queryClient: QueryClient, ws: WebSocket, p: Pending) {
   try {
@@ -256,17 +256,43 @@ export function sendTyping(chat: string) {
   socket.send(JSON.stringify({ t: 'typing', chat } satisfies ClientFrame))
 }
 
-/**
- * Sends a message optimistically. It goes to the outbox first, photos included, so it survives a reload or going
- * offline.
- */
+/** Sends text, photos or both. */
 export function sendMessage(
   queryClient: QueryClient,
   chat: string,
   sender: string,
   body: string,
   replyTo?: LocalMessage,
-  files: Upload[] = []
+  photos: Upload[] = []
+) {
+  send(queryClient, chat, sender, { body, replyTo, photos })
+}
+
+/** Sends a voice message, which goes on its own. */
+export function sendVoice(
+  queryClient: QueryClient,
+  chat: string,
+  sender: string,
+  recording: Recording,
+  replyTo?: LocalMessage
+) {
+  send(queryClient, chat, sender, { body: '', replyTo, photos: [], recording })
+}
+
+/**
+ * Sends a message optimistically. It goes to the outbox first, photos or recording included, so it survives a reload
+ * or going offline.
+ */
+function send(
+  queryClient: QueryClient,
+  chat: string,
+  sender: string,
+  {
+    body,
+    replyTo,
+    photos,
+    recording,
+  }: { body: string; replyTo?: LocalMessage; photos: Upload[]; recording?: Recording }
 ) {
   const cid = ulid()
   // The message ends this round of typing; the next keystroke announces the next one at once.
@@ -276,7 +302,9 @@ export function sendMessage(
     ? { seq: replyTo.seq, sender: replyTo.sender, body: previewText(replyTo).slice(0, 200) }
     : null
 
-  const images = files.map(({ key, w, h }) => ({ key, w, h }))
+  const images = photos.map(({ key, w, h }) => ({ key, w, h }))
+  const voice = recording ? { key: recording.key, ms: recording.ms, peaks: recording.peaks } : null
+  const files = recording ? [recording] : photos
 
   const local: LocalMessage = {
     chat,
@@ -292,6 +320,7 @@ export function sendMessage(
     deleted: false,
     reactions: {},
     images,
+    voice,
     link: null,
     rev: 0,
   }
@@ -303,7 +332,9 @@ export function sendMessage(
     body,
     reply: reply?.seq,
     local,
-    ...(files.length && { images, files }),
+    ...(photos.length && { images }),
+    ...(voice && { voice }),
+    ...(files.length && { files }),
   })
 }
 

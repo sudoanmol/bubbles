@@ -3,6 +3,7 @@ import {
   nextGroup,
   nextPreview,
   nextRead,
+  PAGE,
   type Chat,
   type InboxItem,
   type Message,
@@ -39,9 +40,6 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   // SAFETY: callers name the type the route at `path` responds with; it is our own API, typed by backend/protocol.
   return data as T
 }
-
-/** Page size of the history API (ChatDO's PAGE). */
-export const PAGE = 50
 
 /** This device's unsent frames, in write order. Shown on top of the log, never mixed into it. */
 export const outboxQuery = queryOptions({

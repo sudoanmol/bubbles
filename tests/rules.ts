@@ -10,6 +10,8 @@ import {
   nextGroup,
   nextPreview,
   nextRead,
+  PEAKS,
+  peaksOf,
   type Message,
   type GroupEvent,
   type ReadState,
@@ -33,6 +35,7 @@ const text = (seq: number, over: Partial<Text> = {}): Text => ({
   deleted: false,
   reactions: {},
   images: [],
+  voice: null,
   link: null,
   rev: seq,
   ...over,
@@ -232,5 +235,33 @@ const carded = patch(2, 1, { body: 'https://x.com', link: card })
 
 for (const order of permutations([text(1, { body: 'https://x.com' }), carded]))
   assert.equal(order.reduce<Message[]>((log, m) => merge(log, [m]), [])[0].link, card)
+
+// A waveform is always one the server accepts (PEAKS whole numbers from 0 to 100), however long the recording.
+for (const levels of [[], [0], [0.2], [0, 0, 0], Array.from({ length: 3000 }, (_, i) => (i % 7) / 7), [0.5, 1]]) {
+  const peaks = peaksOf(levels)
+  assert.equal(peaks.length, PEAKS)
+  assert.ok(peaks.every((p) => Number.isInteger(p) && p >= 0 && p <= 100))
+}
+
+assert.equal(Math.max(...peaksOf([0.1, 0.3])), 100)
+
+// A voice message can't be edited, and deleting one takes its recording with it.
+const note = text(1, {
+  body: '',
+  voice: { key: 'a/01JAX9ZZZZZZZZZZZZZZZZZZZ1', ms: 1000, peaks: peaksOf([1]) },
+})
+
+assert.ok('refused' in applyPatch(note, { t: 'edit', cid: 'e', chat, seq: 1, body: 'x' }, 'a', 1))
+
+assert.deepEqual(applyPatch(note, { t: 'delete', cid: 'd', chat, seq: 1 }, 'a', 1), {
+  body: '',
+  reply: null,
+  edited: null,
+  deleted: true,
+  reactions: {},
+  images: [],
+  voice: null,
+  link: null,
+})
 
 console.log('PASS: log rules')

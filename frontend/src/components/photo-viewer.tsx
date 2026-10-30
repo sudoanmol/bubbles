@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 
 import { Avatar } from '@/components/avatar'
 import { formatDay, formatTime } from '@/lib/time'
-import { imageSrc } from '@/lib/upload'
+import { mediaSrc } from '@/lib/upload'
 
 const round = 'flex size-10 shrink-0 items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/20'
 
@@ -70,7 +70,7 @@ export default function PhotoViewer({
                 {images.length > 1 && ` · ${index + 1} of ${images.length}`}
               </span>
             </div>
-            <a href={imageSrc(image.key)} download aria-label="Download" className={round}>
+            <a href={mediaSrc(image.key)} download aria-label="Download" className={round}>
               <DownloadIcon className="size-[18px]" strokeWidth={2.5} />
             </a>
             <DialogPrimitive.Close aria-label="Close" className={round}>
@@ -89,7 +89,7 @@ export default function PhotoViewer({
             </button>
             <img
               key={image.key}
-              src={imageSrc(image.key)}
+              src={mediaSrc(image.key)}
               alt=""
               width={image.w}
               height={image.h}

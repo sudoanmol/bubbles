@@ -1,19 +1,26 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { canEdit, MAX_BODY, MAX_IMAGES, previewText } from 'backend/protocol'
 import { cn } from 'cn'
-import { ArrowUpIcon, PencilIcon, PlusIcon, ReplyIcon, SmileIcon, XIcon } from 'lucide-react'
+import { ArrowUpIcon, CircleAlertIcon, MicIcon, PencilIcon, PlusIcon, ReplyIcon, SmileIcon, XIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { ConnectionPill } from '@/components/connection-pill'
 import { ProgressRing } from '@/components/progress-ring'
 import { messagesQuery, outboxQuery } from '@/lib/api'
 import { withPending, type LocalMessage } from '@/lib/log'
-import { patchMessage, sendMessage, sendTyping } from '@/lib/socket'
-import { imageSrc, prepare, upload, UploadRefused, useProgress, type Upload } from '@/lib/upload'
+import { patchMessage, sendMessage, sendTyping, sendVoice } from '@/lib/socket'
+import { mediaSrc, prepare, upload, UploadRefused, useProgress, type Upload } from '@/lib/upload'
 
 // The picker (Base UI Popover + frimousse) loads on first hover or focus of its button, not with the chat.
 const loadEmojiPicker = () => import('@/components/emoji-picker')
 const EmojiPicker = lazy(loadEmojiPicker)
+
+// The recorder loads the same way, from the mic button.
+const loadRecorder = () => import('@/components/voice-recorder')
+const VoiceRecorder = lazy(loadRecorder)
+
+// Browsers that can't record (old Safari, some webviews) keep the send button.
+const canRecord = typeof MediaRecorder !== 'undefined'
 
 /** Replying to a message, or editing one of yours. */
 export type ComposerMode = { t: 'reply' | 'edit'; message: LocalMessage } | null
@@ -43,6 +50,9 @@ export function Composer({
   const filePicker = useRef<HTMLInputElement>(null)
   const [photos, setPhotos] = useState<Upload[]>([])
   const [photoError, setPhotoError] = useState<string | null>(null)
+  const [recording, setRecording] = useState(false)
+  const [micError, setMicError] = useState<string | null>(null)
+  const editing = mode?.t === 'edit'
 
   /**
    * Adds photos (from +, paste or drop), up to MAX_IMAGES.
@@ -70,7 +80,7 @@ export function Composer({
 
   // Photos dropped anywhere on the chat land here, except while editing, which has no tray.
   const onDrop = useEffectEvent((files: File[]) => {
-    if (mode?.t !== 'edit') addPhotos(files)
+    if (!editing) addPhotos(files)
   })
 
   useEffect(() => {
@@ -130,8 +140,9 @@ export function Composer({
     onMode(null)
   }
 
-  const editing = mode?.t === 'edit'
   const ready = editing ? !!body.trim() : !!body.trim() || photos.length > 0
+  // With nothing to send, the mic takes the send button's place (Paper: "Voice recording").
+  const mic = canRecord && !editing && !ready
 
   /** Puts the emoji where the caret was, then hands focus back to the input. */
   const insert = (emoji: string) => {
@@ -230,95 +241,139 @@ export function Composer({
           e.target.value = ''
         }}
       />
-      <div className="flex items-end gap-3">
-        <button
-          type="button"
-          aria-label="Add photos"
-          disabled={editing || photos.length >= MAX_IMAGES}
-          onClick={() => filePicker.current?.click()}
-          className="relative -top-1 flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-paper text-ink shadow-[2px_2px_0_var(--color-ink)] transition-colors hover:bg-sun hover:text-black disabled:border-dashed disabled:border-dash disabled:text-faded disabled:shadow-none disabled:hover:bg-paper"
-        >
-          <PlusIcon className="size-5" strokeWidth={2.75} />
-        </button>
-        <div className="flex min-h-14 min-w-0 flex-1 items-end gap-1 rounded-[28px] border-2 border-ink bg-paper py-1.5 pr-1.5 pl-5 shadow-sticker">
-          <textarea
-            ref={input}
-            aria-label={placeholder}
-            placeholder={photos.length && !editing ? 'Add a caption' : placeholder}
-            rows={1}
-            maxLength={MAX_BODY}
-            value={body}
-            onPaste={(e) => {
-              const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
+      {recording ? (
+        <Suspense>
+          <VoiceRecorder
+            uid={uid}
+            onSend={(voice) => {
+              // Someone who chose Edit while recording keeps it: the field comes back with that message in it.
+              sendVoice(queryClient, chatId, uid, voice, mode?.t === 'reply' ? mode.message : undefined)
+              setRecording(false)
 
-              if (!files.length || editing) return
-              e.preventDefault()
-              addPhotos(files)
+              if (!editing) onMode(null)
             }}
-            onChange={(e) => {
-              setBody(e.target.value)
-
-              if (e.target.value.trim() && mode?.t !== 'edit') sendTyping(chatId)
+            onCancel={() => setRecording(false)}
+            onError={(message) => {
+              setMicError(message)
+              setRecording(false)
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                send()
-              }
-
-              if (e.key === 'Escape' && mode) onMode(null)
-
-              // Up in an empty field edits your last message, as in Slack and Discord.
-              if (e.key === 'ArrowUp' && !body && !mode) {
-                const last = withPending(
-                  chatId,
-                  queryClient.getQueryData(messagesQuery(chatId).queryKey) ?? [],
-                  queryClient.getQueryData(outboxQuery.queryKey) ?? [],
-                  uid
-                ).findLast((m) => m.kind === 'text' && m.sender === uid && m.seq !== null && !m.deleted)
-
-                if (last && canEdit(last, uid, Date.now())) {
-                  e.preventDefault()
-                  onMode({ t: 'edit', message: last })
-                }
-              }
-            }}
-            className="[field-sizing:content] max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-[11px] text-base leading-[22px] outline-none placeholder:text-muted-foreground"
           />
+        </Suspense>
+      ) : (
+        <div className="flex items-end gap-3">
           <button
-            ref={emojiButton}
             type="button"
-            aria-label="Emoji"
-            aria-expanded={emojiOpen}
-            className={cn(
-              'mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full transition-colors hover:text-ink aria-expanded:bg-wash aria-expanded:text-ink',
-              body ? 'text-ink' : 'text-muted-foreground'
+            aria-label="Add photos"
+            disabled={editing || photos.length >= MAX_IMAGES}
+            onClick={() => filePicker.current?.click()}
+            className="relative -top-1 flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-paper text-ink shadow-[2px_2px_0_var(--color-ink)] transition-colors hover:bg-sun hover:text-black disabled:border-dashed disabled:border-dash disabled:text-faded disabled:shadow-none disabled:hover:bg-paper"
+          >
+            <PlusIcon className="size-5" strokeWidth={2.75} />
+          </button>
+          <div className="relative flex min-h-14 min-w-0 flex-1 items-end gap-1 rounded-[28px] border-2 border-ink bg-paper py-1.5 pr-1.5 pl-5 shadow-sticker">
+            {/* Why the mic can't record, in place of the placeholder until you type. */}
+            {micError && !body && (
+              <span className="pointer-events-none absolute inset-y-0 left-5 flex items-center gap-2 pr-28 text-[15px] leading-[22px] font-medium text-danger">
+                <CircleAlertIcon className="size-4 shrink-0 fill-danger text-paper" strokeWidth={2.5} />
+                <span className="truncate">{micError}</span>
+              </span>
             )}
-            onPointerEnter={() => void loadEmojiPicker()}
-            onFocus={() => void loadEmojiPicker()}
-            onClick={() => {
-              setEmojiLoaded(true)
-              setEmojiOpen(!emojiOpen)
-            }}
-          >
-            <SmileIcon className="size-[22px]" strokeWidth={2} />
-          </button>
-          {emojiLoaded && (
-            <Suspense>
-              <EmojiPicker open={emojiOpen} onOpenChange={setEmojiOpen} anchor={emojiButton} onPick={insert} />
-            </Suspense>
-          )}
-          {/* Lights up (sun) only when there is something to send. */}
-          <button
-            type="submit"
-            aria-label="Send"
-            disabled={!ready}
-            className="mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-sun text-black transition-colors disabled:cursor-default disabled:border-transparent disabled:bg-wash disabled:text-faded"
-          >
-            <ArrowUpIcon className="size-[18px]" strokeWidth={2.75} />
-          </button>
+            <textarea
+              ref={input}
+              aria-label={placeholder}
+              placeholder={micError ? '' : photos.length && !editing ? 'Add a caption' : placeholder}
+              rows={1}
+              maxLength={MAX_BODY}
+              value={body}
+              onPaste={(e) => {
+                const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
+
+                if (!files.length || editing) return
+                e.preventDefault()
+                addPhotos(files)
+              }}
+              onChange={(e) => {
+                setBody(e.target.value)
+                setMicError(null)
+
+                if (e.target.value.trim() && !editing) sendTyping(chatId)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  send()
+                }
+
+                if (e.key === 'Escape' && mode) onMode(null)
+
+                // Up in an empty field edits your last message, as in Slack and Discord.
+                if (e.key === 'ArrowUp' && !body && !mode) {
+                  const last = withPending(
+                    chatId,
+                    queryClient.getQueryData(messagesQuery(chatId).queryKey) ?? [],
+                    queryClient.getQueryData(outboxQuery.queryKey) ?? [],
+                    uid
+                  ).findLast((m) => m.kind === 'text' && m.sender === uid && m.seq !== null && !m.deleted)
+
+                  if (last && canEdit(last, uid, Date.now())) {
+                    e.preventDefault()
+                    onMode({ t: 'edit', message: last })
+                  }
+                }
+              }}
+              className="[field-sizing:content] max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-[11px] text-base leading-[22px] outline-none placeholder:text-muted-foreground"
+            />
+            <button
+              ref={emojiButton}
+              type="button"
+              aria-label="Emoji"
+              aria-expanded={emojiOpen}
+              className={cn(
+                'mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full transition-colors hover:text-ink aria-expanded:bg-wash aria-expanded:text-ink',
+                body ? 'text-ink' : 'text-muted-foreground'
+              )}
+              onPointerEnter={() => void loadEmojiPicker()}
+              onFocus={() => void loadEmojiPicker()}
+              onClick={() => {
+                setEmojiLoaded(true)
+                setEmojiOpen(!emojiOpen)
+              }}
+            >
+              <SmileIcon className="size-[22px]" strokeWidth={2} />
+            </button>
+            {emojiLoaded && (
+              <Suspense>
+                <EmojiPicker open={emojiOpen} onOpenChange={setEmojiOpen} anchor={emojiButton} onPick={insert} />
+              </Suspense>
+            )}
+            {mic ? (
+              <button
+                type="button"
+                aria-label="Record a voice message"
+                onPointerEnter={() => void loadRecorder()}
+                onFocus={() => void loadRecorder()}
+                onClick={() => {
+                  setMicError(null)
+                  setRecording(true)
+                }}
+                className="mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-paper text-ink transition-colors hover:bg-sun hover:text-black"
+              >
+                <MicIcon className="size-[18px]" strokeWidth={2.5} />
+              </button>
+            ) : (
+              /* Lights up (sun) only when there is something to send. */
+              <button
+                type="submit"
+                aria-label="Send"
+                disabled={!ready}
+                className="mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-sun text-black transition-colors disabled:cursor-default disabled:border-transparent disabled:bg-wash disabled:text-faded"
+              >
+                <ArrowUpIcon className="size-[18px]" strokeWidth={2.75} />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </form>
   )
 }
@@ -329,7 +384,7 @@ function Thumb({ photo, onRemove }: { photo: Upload; onRemove: () => void }) {
 
   return (
     <div className="relative size-[72px] shrink-0">
-      <img src={imageSrc(photo.key)} alt="" className="size-full rounded-[14px] object-cover" />
+      <img src={mediaSrc(photo.key)} alt="" className="size-full rounded-[14px] object-cover" />
       {progress !== 1 && (
         <span className="absolute inset-0 flex items-center justify-center rounded-[14px] bg-black/35">
           <ProgressRing value={progress} className="size-[30px]" />

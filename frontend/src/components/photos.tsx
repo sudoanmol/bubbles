@@ -2,7 +2,7 @@ import type { Image } from 'backend/protocol'
 import { cn } from 'cn'
 
 import { ProgressRing } from '@/components/progress-ring'
-import { imageSrc, useProgress } from '@/lib/upload'
+import { mediaSrc, useProgress } from '@/lib/upload'
 
 /** Most photos shown in a message; the last one shown says how many more there are. */
 const SHOWN = 4
@@ -49,7 +49,7 @@ export function Photos({
           )}
         >
           <img
-            src={imageSrc(image.key)}
+            src={mediaSrc(image.key)}
             alt=""
             loading="lazy"
             decoding="async"

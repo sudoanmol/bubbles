@@ -1,18 +1,24 @@
-// Photos: uploaded as picked, at full quality, to R2 through the API (backend/src/routes/media.ts) as soon as they're
-// picked. A message with photos waits in the outbox until they're up (socket.ts).
-import { MAX_IMAGE_BYTES, mediaUrl, type Image } from 'backend/protocol'
+// Photos and voice messages: uploaded untouched to R2 through the API (backend/src/routes/media.ts), photos as soon as
+// they're picked. A message waits in the outbox until its files are up (socket.ts).
+import { MAX_UPLOAD_BYTES, mediaUrl, type Image, type Voice } from 'backend/protocol'
 import { useSyncExternalStore } from 'react'
 import { ulid } from 'ulid'
 
-/** A photo ready to upload; `key` is where it will live, so the message can name it before it's up. */
-export type Upload = Image & { blob: Blob }
+/** A file ready to upload; `key` is where it will live, so the message can name it before it's up. */
+export type Media = { key: string; blob: Blob }
+
+/** A photo ready to upload. */
+export type Upload = Image & Media
+
+/** A finished recording, ready to send. */
+export type Recording = Voice & Media
 
 /** A refusal from the server (too big, not a photo), as opposed to a network failure worth retrying. */
 export class UploadRefused extends Error {}
 
 /** Checks a picked photo and reads its size. The file itself uploads untouched, at full quality. */
 export async function prepare(file: File, uid: string): Promise<Upload> {
-  if (file.size > MAX_IMAGE_BYTES) throw new UploadRefused('Photos can be up to 10 MB')
+  if (file.size > MAX_UPLOAD_BYTES) throw new UploadRefused('Photos can be up to 10 MB')
 
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new UploadRefused("That file isn't a photo")
@@ -27,15 +33,15 @@ export async function prepare(file: File, uid: string): Promise<Upload> {
   return upload
 }
 
-// This device's own photos show from memory, so sending one never waits on (or refetches from) the server.
+// This device's own photos and recordings load from memory, so sending one never waits on (or refetches from) the server.
 const local = new Map<string, string>()
 
-/** Shows a photo from its file until the page closes. */
-export function keep({ key, blob }: Upload) {
+/** Shows a photo or plays a recording from its file until the page closes. */
+export function keep({ key, blob }: Media) {
   if (!local.has(key)) local.set(key, URL.createObjectURL(blob))
 }
 
-export const imageSrc = (key: string) => local.get(key) ?? mediaUrl(key)
+export const mediaSrc = (key: string) => local.get(key) ?? mediaUrl(key)
 
 const progress = new Map<string, number>()
 const uploading = new Map<string, Promise<void>>()
@@ -46,7 +52,7 @@ function setProgress(key: string, value: number) {
   listeners.forEach((l) => l())
 }
 
-/** How far the uploads of these photos are together, 0 to 1; undefined while one isn't uploading in this tab. */
+/** How far the uploads of these files are together, 0 to 1; undefined while one isn't uploading in this tab. */
 export function useProgress(keys: string[]) {
   return useSyncExternalStore(
     (l) => {
@@ -63,10 +69,10 @@ export function useProgress(keys: string[]) {
 }
 
 /**
- * Uploads a photo once: asking again while it's on its way (Send right after picking) waits for the same upload. A
+ * Uploads a file once: asking again while it's on its way (Send right after picking) waits for the same upload. A
  * failed one can be tried again. Uploading a key twice (after a reload) just stores the same bytes again.
  */
-export function upload(u: Upload) {
+export function upload(u: Media) {
   const started = uploading.get(u.key)
 
   if (started) return started
@@ -83,7 +89,7 @@ export function upload(u: Upload) {
 }
 
 // XHR rather than fetch: fetch can't report upload progress.
-function put(u: Upload) {
+function put(u: Media) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', mediaUrl(u.key.split('/')[1]))

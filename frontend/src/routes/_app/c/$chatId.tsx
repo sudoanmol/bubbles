@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { canEdit, groupEvent, type Member, type Read, type Message as Stored } from 'backend/protocol'
+import { canEdit, groupEvent, PAGE, type Member, type Read, type Message as Stored } from 'backend/protocol'
 import { cn } from 'cn'
 import { isSameDay } from 'date-fns'
 import { BanIcon, ClockIcon, RotateCcwIcon } from 'lucide-react'
@@ -36,8 +36,9 @@ import {
   MessageScrollerViewport,
   useMessageScroller,
 } from '@/components/ui/message-scroller'
+import { VoiceNote } from '@/components/voice-note'
 import { useNow } from '@/hooks/use-now'
-import { api, chatQuery, hydrateChat, messagesQuery, outboxQuery, PAGE, upsertMessages } from '@/lib/api'
+import { api, chatQuery, hydrateChat, messagesQuery, outboxQuery, upsertMessages } from '@/lib/api'
 import { describe, firstName } from '@/lib/group-events'
 import { withPending, type LocalMessage } from '@/lib/log'
 import { discardMessage, markRead, patchMessage, retryMessage, useConnection } from '@/lib/socket'
@@ -284,7 +285,8 @@ function MessageList({
                                         (m.reply || m.link) && 'flex flex-col gap-2.5 p-2 pb-3',
                                         // The photos set the width; a caption wraps under them.
                                         m.images.length > 0 && 'flex w-[311px] flex-col gap-1 p-1',
-                                        m.link && !m.images.length && 'w-[360px]'
+                                        m.link && !m.images.length && 'w-[360px]',
+                                        m.voice && !m.reply && 'py-2 pr-4 pl-2'
                                       )}
                                     >
                                       {m.reply && (
@@ -314,6 +316,7 @@ function MessageList({
                                           </span>
                                         </button>
                                       )}
+                                      {m.voice && <VoiceNote voice={m.voice} mine={mine} />}
                                       {m.images.length > 0 && (
                                         <Photos
                                           images={m.images}

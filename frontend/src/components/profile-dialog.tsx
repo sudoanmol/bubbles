@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useDebounced } from '@/hooks/use-debounced'
 import { authClient, unwrap, USERNAME_PATTERN } from '@/lib/auth'
 import { sessionQuery, type Session } from '@/lib/session'
-import { imageSrc, prepare, upload, useProgress, type Upload } from '@/lib/upload'
+import { mediaSrc, prepare, upload, useProgress, type Upload } from '@/lib/upload'
 
 /**
  * Your photo, name and username (Paper: "Profile"). Opened from yourself at the bottom of the sidebar; loaded on
@@ -99,7 +99,7 @@ function Profile({ user, onDone }: { user: Session['user']; onDone: () => void }
       <div className="flex flex-col items-center gap-4 pt-1">
         <div className="relative size-24">
           {/* A new photo shows from the file while it uploads. */}
-          <Avatar id={user.id} image={photo.upload ? imageSrc(photo.upload.key) : photo.image} className="size-24" />
+          <Avatar id={user.id} image={photo.upload ? mediaSrc(photo.upload.key) : photo.image} className="size-24" />
           {photo.upload && pick.isPending && <Uploading upload={photo.upload} />}
           {/* With no photo, the button opens the file picker; with one, a menu also offers to remove it. */}
           {photo.image ? (

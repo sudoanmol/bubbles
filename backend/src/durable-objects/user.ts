@@ -134,14 +134,14 @@ export class UserDO extends DurableObject<CloudflareBindings> {
     let result: Message | { refused: string }
 
     try {
-      // Photos must be this user's own, and uploaded: the client sends a message only once its photos are up.
-      const photos = frame.t === 'send' ? (frame.images ?? []) : []
+      // Photos and voice must be this user's own, and uploaded: the client sends a message only once they're up.
+      const files = frame.t === 'send' ? [...(frame.images ?? []), ...(frame.voice ? [frame.voice] : [])] : []
 
-      const found = await Promise.all(photos.map((p) => p.key.startsWith(`${this.uid}/`) && this.env.MEDIA.head(p.key)))
+      const found = await Promise.all(files.map((f) => f.key.startsWith(`${this.uid}/`) && this.env.MEDIA.head(f.key)))
 
       result = found.every(Boolean)
         ? await this.env.CHAT.get(this.env.CHAT.idFromName(frame.chat)).write(this.uid, frame)
-        : { refused: "A photo didn't upload" }
+        : { refused: frame.t === 'send' && frame.voice ? "The voice message didn't upload" : "A photo didn't upload" }
     } catch (error) {
       // The chat was unreachable, or whether the write landed is unknown. Not a refusal: the client reconnects and
       // replays its outbox in order with the same cids, and the chat dedupes anything that did land.
@@ -180,7 +180,7 @@ export class UserDO extends DurableObject<CloudflareBindings> {
     for (const ws of this.ctx.getWebSockets()) send(ws, frame)
   }
 
-  /** The last socket to close sets when the user was last seen; watchers hear about it once the grace period ends. */
+  /** Every closing socket moves when the user was last seen; once none are left, watchers hear after the grace period. */
   webSocketClose() {
     this.ctx.storage.kv.put('lastSeen', Date.now())
 
