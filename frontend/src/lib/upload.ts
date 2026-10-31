@@ -4,6 +4,8 @@ import { MAX_UPLOAD_BYTES, mediaUrl, type Image, type Voice } from 'backend/prot
 import { useSyncExternalStore } from 'react'
 import { ulid } from 'ulid'
 
+import { createListeners } from './listeners'
+
 /** A file ready to upload; `key` is where it will live, so the message can name it before it's up. */
 export type Media = { key: string; blob: Blob }
 
@@ -13,7 +15,7 @@ export type Upload = Image & Media
 /** A finished recording, ready to send. */
 export type Recording = Voice & Media
 
-/** A refusal from the server (too big, not a photo), as opposed to a network failure worth retrying. */
+/** A refusal from the server (too big, wrong type), as opposed to a failure worth retrying (network, limit, session). */
 export class UploadRefused extends Error {}
 
 /** Checks a picked photo and reads its size. The file itself uploads untouched, at full quality. */
@@ -45,27 +47,20 @@ export const mediaSrc = (key: string) => local.get(key) ?? mediaUrl(key)
 
 const progress = new Map<string, number>()
 const uploading = new Map<string, Promise<void>>()
-const listeners = new Set<() => void>()
+const listeners = createListeners()
 
 function setProgress(key: string, value: number) {
   progress.set(key, value)
-  listeners.forEach((l) => l())
+  listeners.notify()
 }
 
 /** How far the uploads of these files are together, 0 to 1; undefined while one isn't uploading in this tab. */
 export function useProgress(keys: string[]) {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
+  return useSyncExternalStore(listeners.subscribe, () => {
+    const each = keys.map((k) => progress.get(k))
 
-      return () => listeners.delete(l)
-    },
-    () => {
-      const each = keys.map((k) => progress.get(k))
-
-      return each.every((p) => p !== undefined) ? each.reduce((a, b) => a + b, 0) / each.length : undefined
-    }
-  )
+    return each.every((p) => p !== undefined) ? each.reduce((a, b) => a + b, 0) / each.length : undefined
+  })
 }
 
 /**
@@ -107,7 +102,11 @@ function put(u: Media) {
         }
       })()
 
-      reject(xhr.status < 500 ? new UploadRefused(message ?? 'Upload refused') : new Error(message ?? 'Upload failed'))
+      reject(
+        xhr.status === 400 || xhr.status === 413
+          ? new UploadRefused(message ?? 'Upload refused')
+          : new Error(message ?? 'Upload failed')
+      )
     }
 
     xhr.onerror = () => reject(new Error('Upload failed'))

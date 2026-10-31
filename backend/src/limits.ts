@@ -8,6 +8,12 @@ export const FRAMES = { limit: 60, period: 10_000 }
 /** Socket connects per user; reconnect loops and many tabs stay well under it. */
 export const CONNECTS = { limit: 20, period: 60_000 }
 
+/** Uploads per user, counted in their UserDO. A full tray of photos is 5; retries of a stored key don't count. */
+export const UPLOADS = { limit: 60, period: 60_000 }
+
+/** Groups created per user, counted in their UserDO. */
+export const GROUPS = { limit: 10, period: 60_000 }
+
 /** Sign-in and sign-up attempts per IP, counted in a LimitDO. */
 const SIGN_INS = { limit: 10, period: 60_000 }
 

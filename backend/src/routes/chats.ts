@@ -5,6 +5,7 @@ import * as v from 'valibot'
 import { profiles } from '../db/profiles'
 import type { GroupOp } from '../durable-objects/chat'
 import { chatDO, parseChatId, userDO, type AppEnv } from '../env'
+import { isLocal } from '../limits'
 import { GroupName, MAX_MEMBERS, type Chat, type Person, type Presence } from '../protocol'
 
 const Seq = v.optional(v.pipe(v.string(), v.toNumber(), v.integer(), v.minValue(0)))
@@ -51,6 +52,9 @@ export const chats = new Hono<AppEnv>()
   // A new group; the creator is its admin.
   .post('/', async (c) => {
     const { name, members } = await body(c, NewGroup)
+
+    if (!isLocal(c.env) && !(await userDO(c.env, c.var.uid).createGroup()))
+      throw new HTTPException(429, { message: 'Too many new groups. Try again in a minute.' })
     const id = crypto.randomUUID().replaceAll('-', '')
     const everyone = await people(c.env, [...new Set([c.var.uid, ...members])])
     await chatDO(c.env, id).create(c.var.uid, name, everyone)
@@ -109,7 +113,9 @@ export const chats = new Hono<AppEnv>()
     const rows = await chatDO(c.env, parseChatId(c.req.param('id'))).members(c.var.uid)
 
     if (!rows) throw new HTTPException(404, { message: 'Chat not found' })
-    const others = rows.filter((r) => r.user_id !== c.var.uid && r.left_seq === null)
+    // Someone out of the group no longer gets to watch who's online.
+    const out = rows.some((r) => r.user_id === c.var.uid && r.left_seq !== null)
+    const others = out ? [] : rows.filter((r) => r.user_id !== c.var.uid && r.left_seq === null)
 
     const entries = await Promise.all(
       others.map(async (r): Promise<[string, Presence]> => [

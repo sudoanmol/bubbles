@@ -137,7 +137,7 @@ function MessageList({
   const lastMine = messages.findLast((m) => m.kind === 'text' && m.sender === uid && !m.deleted)
   const [deleting, setDeleting] = useState<LocalMessage | null>(null)
   const [viewing, setViewing] = useState<{ message: LocalMessage; index: number } | null>(null)
-  const { scrollToMessage, scrollToEnd } = useMessageScroller()
+  const { scrollToEnd } = useMessageScroller()
   const typing = (useTyping()[chatId] ?? []).filter((id) => id !== uid)
 
   // Sending a message always brings you to the end, wherever you were, as in every messenger.
@@ -237,139 +237,27 @@ function MessageList({
                         {sender?.name ? firstName(sender.name) : 'Someone'}
                       </span>
                     )}
-                    {run.map((m, i) => {
-                      const react = (emoji: string | null) => patchMessage(queryClient, uid, m, { t: 'react', emoji })
-                      const quoted = m.reply && messages.find((q) => q.seq === m.reply!.seq)
-
-                      return (
-                        <MessageScrollerItem key={m.cid} messageId={m.cid}>
-                          <Message align={mine ? 'end' : 'start'}>
-                            {/* ...and their small avatar sits beside its last bubble. */}
-                            {labelled &&
-                              (i === run.length - 1 ? (
-                                <Avatar id={first.sender} image={sender?.image} className="size-7 self-end" />
-                              ) : (
-                                <span className="w-7 shrink-0" />
-                              ))}
-                            <MessageContent>
-                              {m.deleted ? (
-                                <div
-                                  className={cn(
-                                    'flex w-fit items-center gap-2 rounded-bubble border-[1.5px] border-dashed border-dash px-4 py-[11px] text-[15px] leading-[22px] text-muted-foreground italic group-data-[align=end]/message:self-end',
-                                    corners(mine, i === 0, i === run.length - 1)
-                                  )}
-                                >
-                                  <BanIcon className="size-[15px] shrink-0" strokeWidth={2.25} aria-hidden="true" />
-                                  {mine
-                                    ? 'You deleted this message'
-                                    : `${names.get(m.sender) ?? 'They'} deleted this message`}
-                                </div>
-                              ) : (
-                                <Bubble variant={mine ? 'outgoing' : 'incoming'}>
-                                  {/* Photos with nothing else need no bubble around them (Paper: "Images"). */}
-                                  {m.images.length > 0 && !m.body && !m.reply ? (
-                                    <Photos
-                                      images={m.images}
-                                      sending={m.seq === null && !m.failed}
-                                      failed={m.failed}
-                                      onOpen={(index) => setViewing({ message: m, index })}
-                                      className={cn(
-                                        'rounded-bubble group-data-[align=end]/bubble:self-end',
-                                        corners(mine, i === 0, i === run.length - 1)
-                                      )}
-                                    />
-                                  ) : (
-                                    <BubbleContent
-                                      className={cn(
-                                        corners(mine, i === 0, i === run.length - 1),
-                                        (m.reply || m.link) && 'flex flex-col gap-2.5 p-2 pb-3',
-                                        // The photos set the width; a caption wraps under them.
-                                        m.images.length > 0 && 'flex w-[311px] flex-col gap-1 p-1',
-                                        m.link && !m.images.length && 'w-[360px]',
-                                        m.voice && !m.reply && 'py-2 pr-4 pl-2'
-                                      )}
-                                    >
-                                      {m.reply && (
-                                        <button
-                                          type="button"
-                                          onClick={() => quoted && scrollToMessage(quoted.cid, { behavior: 'smooth' })}
-                                          className={cn(
-                                            'flex w-full min-w-0 flex-col gap-0.5 rounded-[6px_14px_14px_6px] border-l-[3px] py-1.5 pr-3 pl-2.5 text-left',
-                                            mine ? 'border-white bg-black/18' : 'border-cobalt bg-wash'
-                                          )}
-                                        >
-                                          <span
-                                            className={cn(
-                                              'text-[13px] leading-4 font-bold',
-                                              mine ? 'text-white' : 'text-cobalt'
-                                            )}
-                                          >
-                                            {names.get(m.reply.sender) ?? 'Someone'}
-                                          </span>
-                                          <span
-                                            className={cn(
-                                              'line-clamp-2 text-sm leading-[18px]',
-                                              mine ? 'text-white/80' : 'text-muted-foreground'
-                                            )}
-                                          >
-                                            {m.reply.body}
-                                          </span>
-                                        </button>
-                                      )}
-                                      {m.voice && <VoiceNote voice={m.voice} mine={mine} />}
-                                      {m.images.length > 0 && (
-                                        <Photos
-                                          images={m.images}
-                                          sending={m.seq === null && !m.failed}
-                                          failed={m.failed}
-                                          onOpen={(index) => setViewing({ message: m, index })}
-                                          className="w-full rounded-[18px] rounded-b-[6px]"
-                                        />
-                                      )}
-                                      {m.link && <LinkCard link={m.link} mine={mine} />}
-                                      {m.body && (
-                                        <div
-                                          className={cn(m.images.length ? 'px-3 py-2' : (m.reply || m.link) && 'px-2')}
-                                        >
-                                          <Linkified text={m.body} />
-                                        </div>
-                                      )}
-                                    </BubbleContent>
-                                  )}
-                                  {m.failed && (
-                                    <span
-                                      aria-hidden="true"
-                                      className="absolute top-1/2 right-full mr-2 flex size-[22px] -translate-y-1/2 items-center justify-center rounded-full bg-danger text-sm leading-4 font-extrabold text-white"
-                                    >
-                                      !
-                                    </span>
-                                  )}
-                                  {m.seq !== null && !readOnly && (
-                                    <MessageActions
-                                      message={m}
-                                      mine={mine}
-                                      uid={uid}
-                                      editable={canEdit(m, uid, now)}
-                                      onReact={react}
-                                      onReply={() => onMode({ t: 'reply', message: m })}
-                                      onEdit={() => onMode({ t: 'edit', message: m })}
-                                      onDelete={() => setDeleting(m)}
-                                    />
-                                  )}
-                                </Bubble>
-                              )}
-                              {!m.deleted && (
-                                <Reactions message={m} mine={mine} uid={uid} onReact={readOnly ? undefined : react} />
-                              )}
-                              {(m === lastMine || m.failed) && <Status message={m} read={receipt(m)} />}
-                              {m !== lastMine && !m.failed && !m.deleted && m.edited && (
-                                <MessageFooter>Edited</MessageFooter>
-                              )}
-                            </MessageContent>
-                          </Message>
-                        </MessageScrollerItem>
-                      )
-                    })}
+                    {run.map((m, i) => (
+                      <MessageRow
+                        key={m.cid}
+                        message={m}
+                        uid={uid}
+                        mine={mine}
+                        first={i === 0}
+                        last={i === run.length - 1}
+                        labelled={labelled}
+                        sender={sender}
+                        quoted={m.reply ? messages.find((q) => q.seq === m.reply!.seq) : undefined}
+                        names={names}
+                        editable={canEdit(m, uid, now)}
+                        readOnly={readOnly}
+                        showStatus={m === lastMine || !!m.failed}
+                        receipt={m === lastMine || m.failed ? receipt(m) : null}
+                        onMode={onMode}
+                        onDelete={() => setDeleting(m)}
+                        onView={(index) => setViewing({ message: m, index })}
+                      />
+                    ))}
                   </MessageGroup>
                 )}
               </Fragment>
@@ -419,6 +307,162 @@ function MessageList({
         }}
       />
     </MessageScroller>
+  )
+}
+
+/** One message: its bubble (or the line left by a delete), its reactions, and what's under it. */
+function MessageRow({
+  message: m,
+  uid,
+  mine,
+  first,
+  last,
+  labelled,
+  sender,
+  quoted,
+  names,
+  editable,
+  readOnly,
+  showStatus,
+  receipt,
+  onMode,
+  onDelete,
+  onView,
+}: {
+  message: LocalMessage
+  uid: string
+  mine: boolean
+  /** Where it falls in its run of messages from one sender, which sets its corners. */
+  first: boolean
+  last: boolean
+  /** In a group, others' messages have their avatar beside the run's last bubble. */
+  labelled: boolean
+  sender: Member | undefined
+  quoted: LocalMessage | undefined
+  names: Map<string, string>
+  editable: boolean
+  readOnly: boolean
+  showStatus: boolean
+  receipt: ReactNode
+  onMode: (mode: ComposerMode) => void
+  onDelete: () => void
+  onView: (index: number) => void
+}) {
+  const queryClient = useQueryClient()
+  const { scrollToMessage } = useMessageScroller()
+  const react = (emoji: string | null) => patchMessage(queryClient, uid, m, { t: 'react', emoji })
+
+  return (
+    <MessageScrollerItem messageId={m.cid}>
+      <Message align={mine ? 'end' : 'start'}>
+        {/* ...and their small avatar sits beside its last bubble. */}
+        {labelled &&
+          (last ? (
+            <Avatar id={m.sender} image={sender?.image} className="size-7 self-end" />
+          ) : (
+            <span className="w-7 shrink-0" />
+          ))}
+        <MessageContent>
+          {m.deleted ? (
+            <div
+              className={cn(
+                'flex w-fit items-center gap-2 rounded-bubble border-[1.5px] border-dashed border-dash px-4 py-[11px] text-[15px] leading-[22px] text-muted-foreground italic group-data-[align=end]/message:self-end',
+                corners(mine, first, last)
+              )}
+            >
+              <BanIcon className="size-[15px] shrink-0" strokeWidth={2.25} aria-hidden="true" />
+              {mine ? 'You deleted this message' : `${names.get(m.sender) ?? 'They'} deleted this message`}
+            </div>
+          ) : (
+            <Bubble variant={mine ? 'outgoing' : 'incoming'}>
+              {/* Photos with nothing else need no bubble around them (Paper: "Images"). */}
+              {m.images.length > 0 && !m.body && !m.reply ? (
+                <Photos
+                  images={m.images}
+                  sending={m.seq === null && !m.failed}
+                  failed={m.failed}
+                  onOpen={(index) => onView(index)}
+                  className={cn('rounded-bubble group-data-[align=end]/bubble:self-end', corners(mine, first, last))}
+                />
+              ) : (
+                <BubbleContent
+                  className={cn(
+                    corners(mine, first, last),
+                    (m.reply || m.link) && 'flex flex-col gap-2.5 p-2 pb-3',
+                    // The photos set the width; a caption wraps under them.
+                    m.images.length > 0 && 'flex w-[311px] flex-col gap-1 p-1',
+                    m.link && !m.images.length && 'w-[360px]',
+                    m.voice && !m.reply && 'py-2 pr-4 pl-2'
+                  )}
+                >
+                  {m.reply && (
+                    <button
+                      type="button"
+                      onClick={() => quoted && scrollToMessage(quoted.cid, { behavior: 'smooth' })}
+                      className={cn(
+                        'flex w-full min-w-0 flex-col gap-0.5 rounded-[6px_14px_14px_6px] border-l-[3px] py-1.5 pr-3 pl-2.5 text-left',
+                        mine ? 'border-white bg-black/18' : 'border-cobalt bg-wash'
+                      )}
+                    >
+                      <span className={cn('text-[13px] leading-4 font-bold', mine ? 'text-white' : 'text-cobalt')}>
+                        {names.get(m.reply.sender) ?? 'Someone'}
+                      </span>
+                      <span
+                        className={cn(
+                          'line-clamp-2 text-sm leading-[18px]',
+                          mine ? 'text-white/80' : 'text-muted-foreground'
+                        )}
+                      >
+                        {m.reply.body}
+                      </span>
+                    </button>
+                  )}
+                  {m.voice && <VoiceNote voice={m.voice} mine={mine} />}
+                  {m.images.length > 0 && (
+                    <Photos
+                      images={m.images}
+                      sending={m.seq === null && !m.failed}
+                      failed={m.failed}
+                      onOpen={(index) => onView(index)}
+                      className="w-full rounded-[18px] rounded-b-[6px]"
+                    />
+                  )}
+                  {m.link && <LinkCard link={m.link} mine={mine} />}
+                  {m.body && (
+                    <div className={cn(m.images.length ? 'px-3 py-2' : (m.reply || m.link) && 'px-2')}>
+                      <Linkified text={m.body} />
+                    </div>
+                  )}
+                </BubbleContent>
+              )}
+              {m.failed && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 right-full mr-2 flex size-[22px] -translate-y-1/2 items-center justify-center rounded-full bg-danger text-sm leading-4 font-extrabold text-white"
+                >
+                  !
+                </span>
+              )}
+              {m.seq !== null && !readOnly && (
+                <MessageActions
+                  message={m}
+                  mine={mine}
+                  uid={uid}
+                  editable={editable}
+                  onReact={react}
+                  onReply={() => onMode({ t: 'reply', message: m })}
+                  onEdit={() => onMode({ t: 'edit', message: m })}
+                  onDelete={onDelete}
+                />
+              )}
+            </Bubble>
+          )}
+          {!m.deleted && <Reactions message={m} mine={mine} uid={uid} onReact={readOnly ? undefined : react} />}
+          {showStatus && <Status message={m} read={receipt} />}
+          {!showStatus && !m.deleted && m.edited && <MessageFooter>Edited</MessageFooter>}
+        </MessageContent>
+      </Message>
+    </MessageScrollerItem>
   )
 }
 
@@ -508,7 +552,9 @@ function LoadOlder({ chatId, messages }: { chatId: string; messages: Stored[] })
   const queryClient = useQueryClient()
   const connection = useConnection()
   const oldest = messages[0]?.seq
-  const hasOlder = oldest !== undefined && oldest > 1
+  // Where an empty page said this user's history starts: the chat's first entry, or the one that added them.
+  const [start, setStart] = useState<number>()
+  const hasOlder = oldest !== undefined && oldest > 1 && oldest !== start
 
   const load = useMutation({
     mutationFn: async (before: number) => {
@@ -524,7 +570,8 @@ function LoadOlder({ chatId, messages }: { chatId: string; messages: Stored[] })
     },
     // A few tries, then it waits for the connection to come back rather than asking again while the line stays put.
     retry: 2,
-    onSuccess: (page) => {
+    onSuccess: (page, before) => {
+      if (!page.length) setStart(before)
       load.reset()
       upsertMessages(queryClient, chatId, page)
     },

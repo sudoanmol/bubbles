@@ -3,20 +3,39 @@ import { betterAuth, type BetterAuthOptions } from 'better-auth'
 import { APIError } from 'better-auth/api'
 import { username } from 'better-auth/plugins'
 import { env } from 'cloudflare:workers'
+import { and, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 
 import * as schema from './db/schema'
+import { userDO } from './env'
 
 export const authOptions = {
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(drizzle(env.DB, { schema }), { provider: 'sqlite', schema }),
   emailAndPassword: { enabled: true },
+  // Password sign-up doesn't prove an email; Google does. So Google can always claim an address (see databaseHooks).
+  account: { accountLinking: { requireLocalEmailVerified: false } },
   socialProviders: {
     google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET },
   },
   plugins: [username()],
   databaseHooks: {
+    account: {
+      create: {
+        // Google proved this address is theirs and a password never did, so it's the password that goes: whoever signed
+        // up with their email first can't get back in. Better Auth marks the email verified as it links.
+        after: async (linked) => {
+          if (linked.providerId !== 'google') return
+          const db = drizzle(env.DB, { schema })
+          await db
+            .delete(schema.account)
+            .where(and(eq(schema.account.userId, linked.userId), eq(schema.account.providerId, 'credential')))
+          await db.delete(schema.session).where(eq(schema.session.userId, linked.userId))
+          await userDO(env, linked.userId).signOut()
+        },
+      },
+    },
     user: {
       // Everyone starts with the face drawn from their id, not their Google photo (Paper: "Default avatars").
       create: { before: async (user) => ({ data: { ...user, image: null } }) },

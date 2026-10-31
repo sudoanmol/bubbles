@@ -1,10 +1,14 @@
 // Photos are write-once: a retried upload of a key keeps what it first stored, so a sent photo can't be swapped for
 // another (`pnpm -C backend test`).
+import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { Hono } from 'hono'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
+import type { ChatDO } from '../src/durable-objects/chat'
 import type { AppEnv } from '../src/env'
+import { UPLOADS } from '../src/limits'
+import { peaksOf } from '../src/protocol'
 import { media } from '../src/routes/media'
 
 // The media routes as mounted, signed in as `a`.
@@ -29,6 +33,39 @@ it('keeps the first upload of a key', async () => {
   expect((await put('first')).status).toBe(204)
   expect((await put('second')).status).toBe(204)
   expect(await (await env.MEDIA.get(`a/${id}`))?.text()).toBe('first')
+})
+
+it('takes the files of a deleted message out of R2', async () => {
+  const chat = '01jax9zzzzzzzzzzzzzzzzzzz1'
+  const key = 'a/01JAX9ZZZZZZZZZZZZZZZZZZZ3'
+  await env.MEDIA.put(key, 'audio')
+
+  await runInDurableObject(env.CHAT.get(env.CHAT.idFromName('media-delete')), async (instance: ChatDO) => {
+    instance.init(['a'])
+    const voice = { key, ms: 1000, peaks: peaksOf([1]) }
+    instance.write('a', { t: 'send', cid: '01JAX9ZZZZZZZZZZZZZZZZZZZ4', chat, body: '', voice })
+    instance.write('a', { t: 'delete', cid: '01JAX9ZZZZZZZZZZZZZZZZZZZ5', chat, seq: 1 })
+
+    await vi.waitFor(async () => expect(await env.MEDIA.head(key)).toBe(null))
+
+    while (instance.fanning) await new Promise((r) => setTimeout(r))
+  })
+})
+
+it('limits uploads in production, and a retry of a stored key costs nothing', async () => {
+  const live = { ...env, BETTER_AUTH_URL: 'https://bubbles.test' }
+
+  const upload = (n: number) =>
+    app.request(
+      `/01JAX9ZZZZZZZZZZZZZZZZZ${String(n).padStart(3, '0')}`,
+      { method: 'PUT', headers: { 'content-type': 'image/png', 'content-length': '1' }, body: 'x' },
+      live
+    )
+
+  for (let n = 0; n < UPLOADS.limit; n++) expect((await upload(n)).status).toBe(204)
+
+  expect((await upload(UPLOADS.limit)).status).toBe(429)
+  expect((await upload(0)).status).toBe(204)
 })
 
 // Audio players seek by asking for byte ranges; without them a voice message can only play from the start.

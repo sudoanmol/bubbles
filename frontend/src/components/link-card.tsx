@@ -44,13 +44,13 @@ export function LinkCard({ link, mine }: { link: Link; mine: boolean }) {
       // As wide as the bubble, never wider: the bubble's own width (or its photos') sets it.
       className={cn('flex w-0 min-w-full flex-col overflow-hidden rounded-[14px]', mine ? 'bg-black/18' : 'bg-wash')}
     >
-      {link.image && (
+      {/* Cards from before images were copied to R2 point at the page's host: left out, as they'd track the viewer. */}
+      {link.image?.startsWith('/') && (
         <img
           src={link.image}
           alt=""
           loading="lazy"
-          // The site sees no page of ours asking; a broken image just leaves the text.
-          referrerPolicy="no-referrer"
+          // A broken image just leaves the text.
           onError={(e) => e.currentTarget.remove()}
           className="h-[150px] w-full object-cover"
         />

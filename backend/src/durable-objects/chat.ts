@@ -3,6 +3,7 @@ import { DurableObject } from 'cloudflare:workers'
 import {
   applyPatch,
   firstLink,
+  groupEvent,
   MAX_MEMBERS,
   PAGE,
   previewText,
@@ -47,6 +48,8 @@ type MemberRow = {
   left_seq: number | null
   /** Who did: themselves if they left. */
   left_by: string | null
+  /** The entry that added them, the oldest they may read; 0 for a chat's first members. */
+  since: number
 }
 
 /** A change to a group by one of its members, checked and applied by `manage`. Names come from the caller (D1). */
@@ -82,6 +85,12 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
       `ALTER TABLE event ADD COLUMN images TEXT NOT NULL DEFAULT '[]';
        ALTER TABLE event ADD COLUMN link TEXT;`,
       'ALTER TABLE event ADD COLUMN voice TEXT;',
+      // Seq 2 is the group's first members, who were in it from the start.
+      `ALTER TABLE member ADD COLUMN since INTEGER NOT NULL DEFAULT 0;
+       UPDATE member SET since = coalesce((
+         SELECT max(seq) FROM event WHERE kind = 'system' AND seq > 2 AND body LIKE '{"t":"added"%'
+           AND body LIKE '%"users":%"id":"' || member.user_id || '"%'
+       ), 0);`,
     ])
   }
 
@@ -106,11 +115,68 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
     return rows.some((r) => r.user_id === uid) ? rows : null
   }
 
-  /** The chat as `uid` may see it, or null if they were never in it. */
+  /**
+   * The chat as `uid` may see it, or null if they were never in it. Someone out of a group sees it as it was at the
+   * entry that took them out: who was in it, how far they'd read, its name, and nothing since.
+   */
   info(uid: string) {
     const members = this.members(uid)
+    const out = members?.find((m) => m.user_id === uid)?.left_seq ?? null
 
-    return members && { group: this.group ?? null, members }
+    if (out === null) return members && { group: this.group ?? null, members }
+
+    return {
+      group: this.groupAt(out),
+      members: members!.flatMap((m) => {
+        // A row holds only someone's latest stint. Added (back) since `uid` went: the log says how they stood then.
+        const then = m.since <= out ? m : this.standingAt(m.user_id, out)
+
+        if (!then) return []
+        const gone = then.left_seq !== null && then.left_seq <= out
+
+        return [
+          {
+            ...m,
+            left_seq: gone ? then.left_seq : null,
+            left_by: gone ? then.left_by : null,
+            read_seq: Math.min(m.read_seq, out),
+            read_ts: m.read_seq > out ? 0 : m.read_ts,
+          },
+        ]
+      }),
+    }
+  }
+
+  /**
+   * Where `id` stood at entry `seq`, from the last entry by then that put them in or took them out: in (`left_seq`
+   * null), out since an entry, or never in (undefined).
+   */
+  standingAt(id: string, seq: number) {
+    for (const entry of this.read("kind = 'system' AND seq <= ? ORDER BY seq DESC", seq)) {
+      const e = groupEvent(entry.body)
+
+      if ((e.t === 'created' && e.by.id === id) || (e.t === 'added' && e.users.some((u) => u.id === id)))
+        return { left_seq: null, left_by: null }
+
+      if (e.t === 'left' && e.by.id === id) return { left_seq: entry.seq, left_by: id }
+
+      if (e.t === 'removed' && e.user.id === id) return { left_seq: entry.seq, left_by: e.by.id }
+    }
+  }
+
+  /** The group's name and whether it was deleted, as of entry `seq`. */
+  groupAt(seq: number) {
+    const [named] = this.read(
+      `kind = 'system' AND seq <= ?
+       AND (body LIKE '{"t":"created"%' OR body LIKE '{"t":"added"%' OR body LIKE '{"t":"renamed"%')
+       ORDER BY seq DESC LIMIT 1`,
+      seq
+    )
+
+    const event = groupEvent(named.body)
+    const [last] = this.read('seq = ?', seq)
+
+    return { name: 'name' in event ? event.name : '', deleted: groupEvent(last.body).t === 'deleted' }
   }
 
   /** `uid`'s row while they're in the chat. */
@@ -145,7 +211,9 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
    * is returned, not thrown, so the caller can tell it from a failure to reach this object.
    */
   write(uid: string, f: Write): Message | Refused {
-    if (!this.active(uid)) return { refused: 'Not a member of this chat' }
+    const me = this.active(uid)
+
+    if (!me) return { refused: 'Not a member of this chat' }
     // A retry of a stored frame: ack it again without a second fan-out.
     const [stored] = this.read('cid = ?', f.cid)
 
@@ -155,7 +223,9 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
     const base = { chat: this.id, seq, cid: f.cid, sender: uid, ts: Date.now(), rev: seq }
 
     if (f.t === 'send') {
-      const [quoted] = f.reply ? this.read("seq = ? AND kind = 'text' AND deleted = 0", f.reply) : []
+      // What came before someone joined isn't theirs to quote or change, which would hand them its text.
+      const [quoted] =
+        f.reply && f.reply >= me.since ? this.read("seq = ? AND kind = 'text' AND deleted = 0", f.reply) : []
 
       if (f.reply && !quoted) return { refused: 'That message is gone' }
       const reply = quoted ? { seq: quoted.seq, sender: quoted.sender, body: previewText(quoted).slice(0, 200) } : null
@@ -182,7 +252,7 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
       return msg
     }
 
-    const [target] = this.read("seq = ? AND kind = 'text'", f.seq)
+    const [target] = f.seq >= me.since ? this.read("seq = ? AND kind = 'text'", f.seq) : []
 
     if (!target) return { refused: 'That message is gone' }
     const next = applyPatch(target, f, uid, base.ts)
@@ -191,6 +261,15 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
     const msg = this.patch(target.seq, next, base)
 
     if (f.t === 'edit') this.card(target.seq, next)
+
+    // "Delete for everyone" takes the files too: a key someone kept must stop working.
+    // ponytail: lost if this object restarts mid-delete; the file then stays in R2, unlisted, until a sweep exists.
+    if (f.t === 'delete') {
+      const files = [...target.images.map((i) => i.key), ...(target.voice ? [target.voice.key] : [])]
+
+      if (files.length)
+        void this.env.MEDIA.delete(files).catch((error) => console.error('Deleting files failed', error))
+    }
 
     return msg
   }
@@ -355,12 +434,13 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
         const seq = this.nextSeq()
 
         for (const u of fresh) {
-          // Someone added back starts from here, not from where they left.
+          // Anyone added starts from here: someone new doesn't get the history, nor someone back what they missed.
           this.sql.exec(
-            `INSERT INTO member (user_id, joined) VALUES (?1, ?2)
-             ON CONFLICT (user_id) DO UPDATE SET role = 'member', joined = ?2, left_seq = NULL, left_by = NULL`,
+            `INSERT INTO member (user_id, joined, since) VALUES (?1, ?2, ?3)
+             ON CONFLICT (user_id) DO UPDATE SET role = 'member', joined = ?2, since = ?3, left_seq = NULL, left_by = NULL`,
             u.id,
-            Date.now()
+            Date.now(),
+            seq
           )
           this.sql.exec('INSERT OR REPLACE INTO delivery (user_id, seq) VALUES (?, ?)', u.id, seq - 1)
         }
@@ -413,9 +493,10 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
 
     const { unread } = this.sql
       .exec<{ unread: number }>(
-        "SELECT count(*) AS unread FROM event WHERE kind = 'text' AND sender != ? AND seq > ? AND seq <= ?",
+        "SELECT count(*) AS unread FROM event WHERE kind = 'text' AND sender != ? AND seq > ? AND seq >= ? AND seq <= ?",
         uid,
         read.seq,
+        me.since,
         end
       )
       .one()
@@ -462,8 +543,8 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
 
         // Each member gets the log up to its end, or up to the entry that took them out of the group.
         const behind = this.sql
-          .exec<{ user_id: string; seq: number; until: number }>(
-            `SELECT user_id, d.seq, coalesce(m.left_seq, (SELECT max(seq) FROM event)) AS until
+          .exec<{ user_id: string; seq: number; since: number; until: number }>(
+            `SELECT user_id, d.seq, m.since, coalesce(m.left_seq, (SELECT max(seq) FROM event)) AS until
              FROM delivery d JOIN member m USING (user_id) WHERE d.seq < until`
           )
           .toArray()
@@ -483,8 +564,11 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
         const group = this.group !== undefined
 
         const results = await Promise.allSettled(
-          behind.map(async ({ user_id, seq, until }) => {
-            const entries = this.read('seq > ? AND seq <= ? ORDER BY seq LIMIT ?', seq, until, PAGE)
+          behind.map(async ({ user_id, seq, since, until }) => {
+            const entries = this.read('seq > ? AND seq <= ? ORDER BY seq LIMIT ?', seq, until, PAGE).map((m) =>
+              withoutEarlier(m, since)
+            )
+
             await this.env.USER.get(this.env.USER.idFromName(user_id)).deliver(
               entries,
               group ? { kind: 'group' } : { kind: 'dm', peer: members.find((m) => m !== user_id) ?? user_id }
@@ -519,7 +603,8 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
 
   /**
    * Pages of the log in ascending `seq`. `after` returns what came after a client's cursor (gap repair); if the client
-   * is more than a page behind it gets the latest page instead and drops its older copy. `before` scrolls back.
+   * is more than a page behind it gets the latest page instead and drops its older copy. `before` scrolls back. Nothing
+   * goes back past the entry that added them; a client holding entries from before that drops them the same way.
    */
   messages(uid: string, { before, after }: { before?: number; after?: number } = {}): Message[] | null {
     const me = this.members(uid)?.find((m) => m.user_id === uid)
@@ -529,14 +614,30 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
     const end = me.left_seq ?? Number.MAX_SAFE_INTEGER
 
     if (after !== undefined) {
-      const newer = this.read('seq > ? AND seq <= ? ORDER BY seq LIMIT ?', after, end, PAGE + 1)
+      const newer = this.read('seq > ? AND seq >= ? AND seq <= ? ORDER BY seq LIMIT ?', after, me.since, end, PAGE + 1)
 
-      if (newer.length <= PAGE) return newer
+      if (newer.length <= PAGE) return newer.map((m) => withoutEarlier(m, me.since))
     }
 
-    return this.read('seq < ? ORDER BY seq DESC LIMIT ?', Math.min(before ?? end + 1, end + 1), PAGE).reverse()
+    return this.read(
+      'seq < ? AND seq >= ? ORDER BY seq DESC LIMIT ?',
+      Math.min(before ?? end + 1, end + 1),
+      me.since,
+      PAGE
+    )
+      .reverse()
+      .map((m) => withoutEarlier(m, me.since))
   }
 }
+
+/**
+ * A log entry as someone who joined at `since` may have it. A change to an earlier message keeps its place in the log,
+ * so their run of entries stays unbroken, but not that message's state, which every patch carries.
+ */
+const withoutEarlier = (m: Message, since: number): Message =>
+  m.kind === 'patch' && m.target < since
+    ? { ...m, body: '', reply: null, reactions: {}, images: [], voice: null, link: null }
+    : m
 
 const columns = (m: MessageState) =>
   [

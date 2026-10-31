@@ -25,6 +25,7 @@ import {
   outboxQuery,
   upsertMessages,
 } from './api'
+import { createListeners } from './listeners'
 import { cursor, toReplay, type LocalMessage, type Pending } from './log'
 import { allOutbox, currentUid, deleteOutbox, saveMessages, saveOutbox } from './store'
 import { startTyping, stopTyping } from './typing'
@@ -51,23 +52,16 @@ const queue = (work: () => Promise<void>) => {
 export type Connection = 'online' | 'connecting' | 'offline'
 
 let connection: Connection = 'connecting'
-const listeners = new Set<() => void>()
+const listeners = createListeners()
 
 function setConnection(next: Connection) {
   if (next === connection) return
   connection = next
-  listeners.forEach((l) => l())
+  listeners.notify()
 }
 
 export function useConnection() {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-
-      return () => listeners.delete(l)
-    },
-    () => connection
-  )
+  return useSyncExternalStore(listeners.subscribe, () => connection)
 }
 
 /** The wire frame of an outbox entry, without the local-only fields. */

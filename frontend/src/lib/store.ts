@@ -2,6 +2,7 @@ import type { Chat, InboxItem, Message } from 'backend/protocol'
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { useSyncExternalStore } from 'react'
 
+import { createListeners } from './listeners.ts'
 import type { Pending } from './log'
 
 // The device's copy of the user's data in IndexedDB. TanStack Query stays the store the UI reads; everything that
@@ -28,9 +29,7 @@ export function openStore(uid: string) {
     uid,
     db: openDB<Schema>(`bubbles-${uid}`, 5, {
       async upgrade(db, from, _to, tx) {
-        // Before version 2 the local copy is started over; it is only a cache of the server.
-        if (from < 2) {
-          for (const name of db.objectStoreNames) db.deleteObjectStore(name)
+        if (from === 0) {
           db.createObjectStore('messages', { keyPath: ['chat', 'seq'] })
           db.createObjectStore('outbox', { keyPath: 'cid' })
           db.createObjectStore('inbox', { keyPath: 'chatId' })
@@ -39,7 +38,7 @@ export function openStore(uid: string) {
 
         // 3: the inbox and chats gained read state; 4: groups; 5: photos and link cards. Refetched; the outbox
         // (unsent messages) is kept, its messages given no photos or card.
-        if (from >= 2 && from <= 4) {
+        if (from > 0 && from <= 4) {
           void tx.objectStore('inbox').clear()
           void tx.objectStore('chats').clear()
           void tx.objectStore('messages').clear()
@@ -97,7 +96,7 @@ async function use<T>(fallback: T, fn: (db: IDBPDatabase<Schema>) => Promise<T>)
     // A database closed by sign-out or another tab isn't a broken browser.
     if (current === account && !failed) {
       failed = true
-      listeners.forEach((l) => l())
+      listeners.notify()
     }
 
     return fallback
@@ -105,18 +104,11 @@ async function use<T>(fallback: T, fn: (db: IDBPDatabase<Schema>) => Promise<T>)
 }
 
 let failed = false
-const listeners = new Set<() => void>()
+const listeners = createListeners()
 
 /** True once this browser failed to read or write the local copy (private mode, storage full, blocked). */
 export function useStorageFailed() {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-
-      return () => listeners.delete(l)
-    },
-    () => failed
-  )
+  return useSyncExternalStore(listeners.subscribe, () => failed)
 }
 
 const chatRange = (chat: string, before = Infinity) => IDBKeyRange.bound([chat, -Infinity], [chat, before], false, true)

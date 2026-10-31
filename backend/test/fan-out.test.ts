@@ -2,9 +2,12 @@
 // the chat object is evicted in between (`pnpm -C backend test`).
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 import type { ChatDO } from '../src/durable-objects/chat'
+import type { UserDO } from '../src/durable-objects/user'
+import { Window } from '../src/limits'
+import type { Message } from '../src/protocol'
 
 const chat = env.CHAT.get(env.CHAT.idFromName('fanout'))
 const user = (uid: string) => env.USER.get(env.USER.idFromName(uid))
@@ -47,4 +50,59 @@ it('delivers to a member that was unreachable, after the chat restarts', async (
   }
 
   expect(await runDurableObjectAlarm(chat)).toBe(false)
+})
+
+it('skips a closing socket, so the devices after it still get the entry', async () => {
+  await runInDurableObject(user('closing'), async (instance: UserDO, state) => {
+    const closing = new WebSocketPair()
+    const open = new WebSocketPair()
+    state.acceptWebSocket(closing[1])
+    state.acceptWebSocket(open[1])
+    closing[1].close(1011, 'Try again')
+    const got: string[] = []
+    open[0].accept()
+    open[0].addEventListener('message', (e) => void got.push(String(e.data)))
+
+    const entry: Message = {
+      chat: 'fanout',
+      seq: 1,
+      cid: 'c',
+      sender: 'a',
+      ts: 1,
+      kind: 'text',
+      body: 'hi',
+      reply: null,
+      target: null,
+      edited: null,
+      deleted: false,
+      reactions: {},
+      images: [],
+      voice: null,
+      link: null,
+      rev: 1,
+    }
+
+    instance.deliver([entry], { kind: 'dm', peer: 'a' })
+    await vi.waitFor(() => expect(got).toHaveLength(1))
+  })
+})
+
+it('closes a socket over the frame limit instead of refusing, so its outbox replays', async () => {
+  await runInDurableObject(user('burst'), async (instance: UserDO, state) => {
+    const { 0: client, 1: server } = new WebSocketPair()
+    state.acceptWebSocket(server)
+    const got: string[] = []
+    client.accept()
+    client.addEventListener('message', (e) => void got.push(String(e.data)))
+    Object.assign(instance, { env: { ...env, BETTER_AUTH_URL: 'https://bubbles.test' } })
+    instance.frames = new Window({ limit: 0, period: 60_000 })
+
+    await instance.handle(
+      server,
+      JSON.stringify({ t: 'send', cid: '01JAX9ZZZZZZZZZZZZZZZZZZZ1', chat: '01jax9zzzzzzzzzzzzzzzzzzz1', body: 'hi' })
+    )
+
+    expect(server.readyState).not.toBe(WebSocket.OPEN)
+    expect(got).toEqual([])
+  })
 })

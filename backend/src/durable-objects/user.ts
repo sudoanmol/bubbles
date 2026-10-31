@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import * as v from 'valibot'
 
-import { CONNECTS, FRAMES, isLocal, Window } from '../limits'
+import { CONNECTS, FRAMES, GROUPS, isLocal, UPLOADS, Window } from '../limits'
 import {
   ClientFrame,
   nextGroup,
@@ -81,6 +81,23 @@ export class UserDO extends DurableObject<CloudflareBindings> {
   /** Accepts a hibernating WebSocket; the Worker has already authenticated the user. */
   frames = new Window(FRAMES)
   connects = new Window(CONNECTS)
+  uploads = new Window(UPLOADS)
+  groups = new Window(GROUPS)
+
+  /** Counts an upload by this user; false once they're over the limit. */
+  upload() {
+    return this.uploads.hit()
+  }
+
+  /** Counts a group created by this user; false once they're over the limit. */
+  createGroup() {
+    return this.groups.hit()
+  }
+
+  /** Closes every device's socket once the user's sessions are gone: a socket outlives the cookie that opened it. */
+  signOut() {
+    for (const ws of this.ctx.getWebSockets()) ws.close(1008, 'Signed out')
+  }
 
   async fetch() {
     // The client backs off and tries again.
@@ -118,10 +135,11 @@ export class UserDO extends DurableObject<CloudflareBindings> {
     }
 
     if (!isLocal(this.env) && !this.frames.hit()) {
-      // A refusal, not a failure: the client shows the message as not sent instead of replaying it into the limit.
       if (frame.t === 'read' || frame.t === 'typing') return
 
-      return send(ws, { t: 'error', cid: frame.cid, message: 'Slow down: too many messages' })
+      // Not a refusal: a long outbox replay comes here too, and it must arrive, not show as not sent. The client
+      // reconnects and replays what's left; the connect limit keeps that from looping fast.
+      return ws.close(1013, 'Slow down')
     }
 
     if (frame.t === 'read') return this.read(frame.chat, frame.seq)
@@ -258,9 +276,7 @@ export class UserDO extends DurableObject<CloudflareBindings> {
       )
     }
 
-    const frames = entries.map((msg) => JSON.stringify({ t: 'msg', msg } satisfies ServerFrame))
-
-    for (const ws of this.ctx.getWebSockets()) for (const frame of frames) ws.send(frame)
+    for (const ws of this.ctx.getWebSockets()) for (const msg of entries) send(ws, { t: 'msg', msg })
   }
 
   /** Adds a chat the user opened before anyone has written in it. */
@@ -278,6 +294,7 @@ export class UserDO extends DurableObject<CloudflareBindings> {
   }
 }
 
+/** Sends to a socket unless it's closing, which would throw; it replays and syncs when it reconnects. */
 function send(ws: WebSocket, frame: ServerFrame) {
-  ws.send(JSON.stringify(frame))
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(frame))
 }

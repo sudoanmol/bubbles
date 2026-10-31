@@ -1,25 +1,30 @@
-import type { Link } from './protocol'
+import { sha256 } from './env'
+import { MAX_UPLOAD_BYTES, mediaUrl, type Link } from './protocol'
 
 /** How long a page gets to answer. */
 const TIMEOUT_MS = 4_000
+const USER_AGENT = 'Mozilla/5.0 (compatible; Bubbles/1.0; link preview)'
 
 /** How much of a page is read: its tags are in <head>, and all of a huge page could fill this object's memory. */
 const MAX_PAGE_BYTES = 1024 * 1024
 
+/** Image types a card keeps. Not SVG: it can carry scripts and fetch other sites. */
+const IMAGES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
+
 /**
  * The card for a URL: its Open Graph (or Twitter, or plain HTML) title, description, image and site name. Null when
  * the page has no title or can't be fetched. Cards are kept in R2 by URL, so a link shared in many chats is fetched once.
+ * The image is copied to R2 too: a viewer's browser never asks the page's host for it, so a tracking pixel sees no one.
  * ponytail: cached forever; refetch after a while if stale cards come up.
  */
 export async function unfurl(env: CloudflareBindings, url: string): Promise<Link | null> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url))
-  const key = `unfurl/${[...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')}`
+  const key = `cards/${await sha256(url)}`
   const cached = await env.MEDIA.get(key)
 
-  // Only this function writes under unfurl/: a Link as JSON.
+  // Only this function writes under cards/: a Link as JSON.
   if (cached) return cached.json<Link>()
 
-  const link = await fetchCard(url).catch(() => null)
+  const link = await fetchCard(env, url).catch(() => null)
 
   // Only cards are kept: a page that failed may answer next time.
   if (link) await env.MEDIA.put(key, JSON.stringify(link))
@@ -27,13 +32,80 @@ export async function unfurl(env: CloudflareBindings, url: string): Promise<Link
   return link
 }
 
-async function fetchCard(url: string): Promise<Link | null> {
-  const res = await fetch(url, {
-    headers: { 'user-agent': 'Mozilla/5.0 (compatible; Bubbles/1.0; link preview)', accept: 'text/html' },
+/**
+ * Copies a card's image into R2 under `unfurl/`, served by the media route, and returns where it now is. Null if it
+ * can't be fetched, isn't an image we keep or is over the upload limit; the card goes without.
+ */
+async function copyImage(env: CloudflareBindings, src: string) {
+  const res = await fetch(src, {
+    headers: { 'user-agent': USER_AGENT, accept: 'image/*' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
 
-  if (!res.ok || !res.body || !res.headers.get('content-type')?.includes('text/html')) return null
+  const type = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? ''
+
+  if (!res.ok || !res.body || !IMAGES.has(type) || Number(res.headers.get('content-length')) > MAX_UPLOAD_BYTES) {
+    await res.body?.cancel()
+
+    return null
+  }
+
+  const image = await readUpTo(res.body, MAX_UPLOAD_BYTES)
+
+  if (!image) return null
+  // The media route's ids are 26 capitals and digits.
+  const key = `unfurl/${(await sha256(src)).slice(0, 26).toUpperCase()}`
+  await env.MEDIA.put(key, image, { httpMetadata: { contentType: type } })
+
+  return mediaUrl(key)
+}
+
+/**
+ * A body read whole, or null once it passes `cap` bytes. The stated length can't be trusted: a host may send none, and
+ * a compressed body unpacks to more than it says.
+ */
+async function readUpTo(body: ReadableStream<Uint8Array>, cap: number) {
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+
+  for (;;) {
+    const { done, value } = await reader.read()
+
+    if (done) break
+    size += value.byteLength
+
+    if (size > cap) {
+      await reader.cancel()
+
+      return null
+    }
+
+    chunks.push(value)
+  }
+
+  const all = new Uint8Array(size)
+  let at = 0
+
+  for (const chunk of chunks) {
+    all.set(chunk, at)
+    at += chunk.byteLength
+  }
+
+  return all
+}
+
+async function fetchCard(env: CloudflareBindings, url: string): Promise<Link | null> {
+  const res = await fetch(url, {
+    headers: { 'user-agent': USER_AGENT, accept: 'text/html' },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+
+  if (!res.ok || !res.body || !res.headers.get('content-type')?.includes('text/html')) {
+    await res.body?.cancel()
+
+    return null
+  }
 
   const meta = new Map<string, string>()
   let title = ''
@@ -72,7 +144,6 @@ async function fetchCard(url: string): Promise<Link | null> {
 
   if (!heading) return null
   const image = pick('og:image', 'og:image:url', 'twitter:image')
-  // Pages over plain http would be blocked as mixed content.
   const src = image && URL.canParse(image, final.href) ? new URL(image, final) : null
 
   return {
@@ -80,7 +151,7 @@ async function fetchCard(url: string): Promise<Link | null> {
     site: pick('og:site_name') ?? final.hostname.replace(/^www\./, ''),
     title: heading.slice(0, 200),
     description: pick('og:description', 'twitter:description', 'description')?.slice(0, 300) ?? null,
-    image: src?.protocol === 'https:' ? src.href : null,
+    image: src?.protocol === 'https:' ? await copyImage(env, src.href).catch(() => null) : null,
   }
 }
 

@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 
-import type { AppEnv } from '../env'
+import { userDO, type AppEnv } from '../env'
+import { isLocal } from '../limits'
 import { MAX_UPLOAD_BYTES } from '../protocol'
 
 // Voice is AAC in MP4 from Chrome and Safari, which every browser plays; Firefox only records Opus in WebM or Ogg.
@@ -43,14 +44,19 @@ export const media = new Hono<AppEnv>()
     const type = c.req.header('content-type') ?? ''
     const size = Number(c.req.header('content-length'))
 
-    // A recording's type carries its codec ("audio/webm;codecs=opus"), kept as stored so the browser plays it.
-    if (!Id.test(id) || !TYPES.has(type.split(';')[0]))
+    // A recording's type carries its codec ("audio/webm;codecs=opus"), stored as sent so the browser plays it. Only the
+    // bare type is checked, and types ignore case.
+    if (!Id.test(id) || !TYPES.has(type.split(';')[0].trim().toLowerCase()))
       throw new HTTPException(400, { message: "That file type isn't allowed" })
 
     if (!(size <= MAX_UPLOAD_BYTES)) throw new HTTPException(413, { message: 'Files can be up to 10 MB' })
     const key = `${c.var.uid}/${id}`
 
     if (await c.env.MEDIA.head(key)) return c.body(null, 204)
+
+    // ponytail: counts uploads, not bytes; a per-user storage quota if 10 MB files at this rate ever cost too much.
+    if (!isLocal(c.env) && !(await userDO(c.env, c.var.uid).upload()))
+      throw new HTTPException(429, { message: 'Too many uploads. Try again in a minute.' })
     const body = await c.req.arrayBuffer()
 
     if (body.byteLength > MAX_UPLOAD_BYTES) throw new HTTPException(413, { message: 'Files can be up to 10 MB' })

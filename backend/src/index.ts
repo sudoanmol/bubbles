@@ -33,9 +33,14 @@ app.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw))
 
 app.route('/dev', dev)
 
-// Every route below needs a signed-in user who has picked a username.
+// Every route below needs a signed-in user who has picked a username. A socket stays open long after it connects, so
+// opening one checks D1 rather than the signed cookie, which outlives a deleted session by up to 5 minutes.
+// ponytail: other requests trust the cookie for those 5 minutes; check D1 on every request if that window matters.
 app.use(async (c, next) => {
-  const session = await auth.api.getSession({ headers: c.req.raw.headers })
+  const session = await auth.api.getSession({
+    headers: c.req.raw.headers,
+    query: { disableCookieCache: c.req.path === '/api/ws' },
+  })
 
   if (!session?.user.username) throw new HTTPException(401, { message: 'Sign in first' })
   c.set('uid', session.user.id)
