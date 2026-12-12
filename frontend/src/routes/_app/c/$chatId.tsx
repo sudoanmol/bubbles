@@ -401,10 +401,10 @@ function MessageRow({
                       onClick={() => quoted && scrollToMessage(quoted.cid, { behavior: 'smooth' })}
                       className={cn(
                         'flex w-full min-w-0 flex-col gap-0.5 rounded-[6px_14px_14px_6px] border-l-[3px] py-1.5 pr-3 pl-2.5 text-left',
-                        mine ? 'border-white bg-black/18' : 'border-cobalt bg-wash'
+                        mine ? 'border-white bg-black/18' : 'border-cobalt-text bg-wash'
                       )}
                     >
-                      <span className={cn('text-[13px] leading-4 font-bold', mine ? 'text-white' : 'text-cobalt')}>
+                      <span className={cn('text-[13px] leading-4 font-bold', mine ? 'text-white' : 'text-cobalt-text')}>
                         {names.get(m.reply.sender) ?? 'Someone'}
                       </span>
                       <span
@@ -516,7 +516,7 @@ function Status({ message, read }: { message: LocalMessage; read: ReactNode }) {
         <button
           type="button"
           onClick={() => retryMessage(queryClient, message)}
-          className="flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2.5 py-[3px] font-semibold text-ink transition-colors hover:bg-sun hover:text-black"
+          className="flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2.5 py-[3px] font-semibold text-ink transition-colors hover:border-black hover:bg-sun hover:text-black"
         >
           <RotateCcwIcon className="size-3" strokeWidth={2.75} aria-hidden="true" />
           Retry
@@ -613,7 +613,7 @@ function LoadOlder({ chatId, messages }: { chatId: string; messages: Stored[] })
           <button
             type="button"
             onClick={() => load.reset()}
-            className="flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2.5 py-[3px] font-semibold text-ink transition-colors hover:bg-sun hover:text-black"
+            className="flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2.5 py-[3px] font-semibold text-ink transition-colors hover:border-black hover:bg-sun hover:text-black"
           >
             <RotateCcwIcon className="size-3" strokeWidth={2.75} aria-hidden="true" />
             Retry

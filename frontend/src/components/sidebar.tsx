@@ -91,7 +91,7 @@ export function Sidebar({ user, className }: { user: Session['user']; className?
                 className={cn(
                   'truncate text-sm leading-[18px] text-muted-foreground group-data-[status=active]:text-paper/65',
                   item.unread > 0 && 'font-medium text-ink',
-                  typing[item.chatId]?.length && 'font-medium text-cobalt'
+                  typing[item.chatId]?.length && 'font-medium text-cobalt-text group-data-[status=active]:text-cobalt'
                 )}
               >
                 {typing[item.chatId]?.length ? 'typing…' : preview(item, user.id)}
@@ -105,7 +105,7 @@ export function Sidebar({ user, className }: { user: Session['user']; className?
               {item.unread > 0 && (
                 <span
                   aria-label={`${item.unread} unread`}
-                  className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-[1.5px] border-ink bg-sun px-[7px] text-xs leading-4 font-bold text-black group-data-[status=active]:hidden"
+                  className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-[1.5px] border-black bg-sun px-[7px] text-xs leading-4 font-bold text-black group-data-[status=active]:hidden"
                 >
                   {item.unread > 99 ? '99+' : item.unread}
                 </span>

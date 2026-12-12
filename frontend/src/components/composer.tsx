@@ -168,14 +168,14 @@ export function Composer({
       {mode && (
         <div
           className={cn(
-            'mb-2 ml-[60px] flex items-center gap-3 rounded-[18px] border-2 border-ink py-2 pr-2 pl-3.5 shadow-[2px_2px_0_var(--color-ink)]',
-            mode.t === 'edit' ? 'bg-sun text-black' : 'bg-paper'
+            'mb-2 ml-[60px] flex items-center gap-3 rounded-[18px] border-2 py-2 pr-2 pl-3.5 shadow-[2px_2px_0_var(--color-ink)]',
+            mode.t === 'edit' ? 'border-black bg-sun text-black' : 'border-ink bg-paper'
           )}
         >
           {mode.t === 'edit' ? (
             <PencilIcon className="size-[17px] shrink-0" strokeWidth={2.5} aria-hidden="true" />
           ) : (
-            <ReplyIcon className="size-[18px] shrink-0 text-cobalt" strokeWidth={2.5} aria-hidden="true" />
+            <ReplyIcon className="size-[18px] shrink-0 text-cobalt-text" strokeWidth={2.5} aria-hidden="true" />
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-px">
             <span className="text-[13px] leading-4 font-bold">
@@ -200,7 +200,7 @@ export function Composer({
             onClick={() => onMode(null)}
             className={cn(
               'flex size-8 shrink-0 items-center justify-center rounded-full',
-              mode.t === 'edit' ? 'bg-paper' : 'bg-wash'
+              mode.t === 'edit' ? 'bg-white' : 'bg-wash'
             )}
           >
             <XIcon className="size-4" strokeWidth={2.5} />
@@ -266,7 +266,7 @@ export function Composer({
             aria-label="Add photos"
             disabled={editing || photos.length >= MAX_IMAGES}
             onClick={() => filePicker.current?.click()}
-            className="relative -top-1 flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-paper text-ink shadow-[2px_2px_0_var(--color-ink)] transition-colors hover:bg-sun hover:text-black disabled:border-dashed disabled:border-dash disabled:text-faded disabled:shadow-none disabled:hover:bg-paper"
+            className="relative -top-1 flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-paper text-ink shadow-[2px_2px_0_var(--color-ink)] transition-colors hover:border-black hover:bg-sun hover:text-black disabled:border-dashed disabled:border-dash disabled:text-faded disabled:shadow-none disabled:hover:bg-paper"
           >
             <PlusIcon className="size-5" strokeWidth={2.75} />
           </button>
@@ -356,7 +356,7 @@ export function Composer({
                   setMicError(null)
                   setRecording(true)
                 }}
-                className="mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-paper text-ink transition-colors hover:bg-sun hover:text-black"
+                className="mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-paper text-ink transition-colors hover:border-black hover:bg-sun hover:text-black"
               >
                 <MicIcon className="size-[18px]" strokeWidth={2.5} />
               </button>
@@ -366,7 +366,7 @@ export function Composer({
                 type="submit"
                 aria-label="Send"
                 disabled={!ready}
-                className="mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-sun text-black transition-colors disabled:cursor-default disabled:border-transparent disabled:bg-wash disabled:text-faded"
+                className="mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-black bg-sun text-black transition-colors disabled:cursor-default disabled:border-transparent disabled:bg-wash disabled:text-faded"
               >
                 <ArrowUpIcon className="size-[18px]" strokeWidth={2.75} />
               </button>

@@ -7,7 +7,14 @@ const colors = ['#FFD43B', '#FF7EB6', '#2E5BFF', '#1FAE6B', '#121212']
 /** Their photo, or a face drawn from their id (a group's id for a group), so it never changes when they rename. */
 export function Avatar({ id, image, className }: { id: string; image?: string | null; className?: string }) {
   return (
-    <div aria-hidden="true" className={cn('size-11 shrink-0 overflow-hidden rounded-full', className)}>
+    // A thin edge in dark, where an ink face would melt into the page.
+    <div
+      aria-hidden="true"
+      className={cn(
+        'size-11 shrink-0 overflow-hidden rounded-full dark:outline-1 dark:-outline-offset-1 dark:outline-ink/20',
+        className
+      )}
+    >
       {image ? <img src={image} alt="" className="size-full object-cover" /> : <Beam name={id} />}
     </div>
   )

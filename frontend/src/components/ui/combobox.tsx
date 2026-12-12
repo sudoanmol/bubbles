@@ -132,7 +132,7 @@ function ComboboxItem({ className, children, ...props }: ComboboxPrimitive.Item.
       {children}
       <ComboboxPrimitive.ItemIndicator
         render={
-          <span className="pointer-events-none absolute right-3 flex size-6 items-center justify-center rounded-full bg-ink text-sun" />
+          <span className="pointer-events-none absolute right-3 flex size-6 items-center justify-center rounded-full bg-black text-sun" />
         }
       >
         <CheckIcon className="pointer-events-none size-3.5" strokeWidth={3.5} />

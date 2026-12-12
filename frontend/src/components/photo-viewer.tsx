@@ -10,7 +10,7 @@ import { mediaSrc } from '@/lib/upload'
 const round = 'flex size-10 shrink-0 items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/20'
 
 const sticker =
-  'flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-white text-black shadow-sticker-sun disabled:invisible'
+  'flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-black bg-white text-black shadow-sticker-sun disabled:invisible'
 
 /**
  * A message's photos full screen (Paper: "Images"). Esc or a tap outside the photo closes it; the arrows, arrow keys

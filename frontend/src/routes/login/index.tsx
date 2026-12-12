@@ -139,7 +139,7 @@ function Login() {
             <Link
               to="/login"
               search={{ mode: signup ? 'signin' : 'signup' }}
-              className="font-semibold text-cobalt hover:underline"
+              className="font-semibold text-cobalt-text hover:underline"
             >
               {signup ? 'Sign in' : 'Create an account'}
             </Link>

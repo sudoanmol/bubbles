@@ -124,7 +124,7 @@ export default function GroupSettings({
                     <span className="truncate text-sm leading-[18px] text-muted-foreground">@{m.username}</span>
                   </div>
                   {m.role === 'admin' && (
-                    <span className="rounded-full border-[1.5px] border-ink bg-sun px-[9px] py-0.5 text-xs font-bold text-black">
+                    <span className="rounded-full border-[1.5px] border-black bg-sun px-[9px] py-0.5 text-xs font-bold text-black">
                       Admin
                     </span>
                   )}

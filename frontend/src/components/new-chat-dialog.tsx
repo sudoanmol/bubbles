@@ -99,7 +99,7 @@ function NewDm({ onGroup, onOpened }: { onGroup: () => void; onOpened: (chat: { 
               onClick={onGroup}
               className="flex items-center gap-3 rounded-[14px] p-2 text-left transition-colors hover:bg-wash"
             >
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-sun text-black shadow-[2px_2px_0_var(--color-ink)]">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border-2 border-black bg-sun text-black shadow-[2px_2px_0_var(--color-ink)]">
                 <UsersIcon className="size-[18px]" strokeWidth={2.5} />
               </span>
               <span className="flex flex-col">

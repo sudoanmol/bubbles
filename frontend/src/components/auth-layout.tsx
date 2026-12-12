@@ -3,12 +3,12 @@ import type { ReactNode } from 'react'
 import { Logo } from './logo'
 
 const stickerStyles = [
-  'rotate-[4deg] rounded-[22px_22px_6px_22px] bg-paper px-5 py-3.5',
+  'rotate-[4deg] rounded-[22px_22px_6px_22px] bg-white px-5 py-3.5',
   'rotate-[-3deg] rounded-[22px_22px_22px_6px] bg-cobalt px-5 py-3.5 text-white',
   'rotate-[6deg] rounded-full bg-gum px-4 py-2.5 text-sm font-semibold',
 ]
 
-/** Split screen from the Paper designs: a sun brand panel beside the form. */
+/** Split screen from the Paper designs: a sun brand panel beside the form, the same in both themes. */
 export function AuthLayout({
   headline,
   stickers,
@@ -26,7 +26,7 @@ export function AuthLayout({
           {stickers.map((text, i) => (
             <div
               key={text}
-              className={`border-2 border-ink text-[17px] font-medium shadow-[4px_4px_0_var(--color-ink)] ${stickerStyles[i]}`}
+              className={`border-2 border-black text-[17px] font-medium shadow-[4px_4px_0_var(--color-black)] ${stickerStyles[i]}`}
             >
               {text}
             </div>

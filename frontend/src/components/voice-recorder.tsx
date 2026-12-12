@@ -240,7 +240,7 @@ function SendButton({ onClick }: { onClick: () => void }) {
       type="button"
       aria-label="Send voice message"
       onClick={onClick}
-      className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-sun text-black"
+      className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-black bg-sun text-black"
     >
       <ArrowUpIcon className="size-[18px]" strokeWidth={2.75} />
     </button>

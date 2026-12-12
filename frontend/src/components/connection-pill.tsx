@@ -29,11 +29,11 @@ export function ConnectionPill() {
     <div className="pointer-events-none absolute inset-x-0 -top-3 flex -translate-y-full justify-center px-4">
       <output
         className={cn(
-          'flex animate-in items-center rounded-full border-2 border-ink py-[7px] pr-4 shadow-[2px_2px_0_var(--color-ink)] duration-200 fade-in slide-in-from-bottom-2',
+          'flex animate-in items-center rounded-full border-2 py-[7px] pr-4 shadow-[2px_2px_0_var(--color-ink)] duration-200 fade-in slide-in-from-bottom-2',
           // Reconnecting fades in after a second, so a quick blip (or the first connect) never flashes it.
           offline
-            ? '-rotate-1 gap-2 bg-sun pl-3'
-            : 'gap-2.5 bg-paper pl-3.5 [animation-delay:1s] [animation-fill-mode:backwards]'
+            ? '-rotate-1 gap-2 border-black bg-sun pl-3 text-black'
+            : 'gap-2.5 border-ink bg-paper pl-3.5 [animation-delay:1s] [animation-fill-mode:backwards]'
         )}
       >
         {offline ? (

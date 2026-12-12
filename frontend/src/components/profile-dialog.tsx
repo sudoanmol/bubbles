@@ -86,7 +86,7 @@ function Profile({ user, onDone }: { user: Session['user']; onDone: () => void }
   })
 
   const camera =
-    'absolute -right-1 -bottom-1 flex size-9 items-center justify-center rounded-full border-2 border-ink bg-sun text-black shadow-[2px_2px_0_var(--color-ink)]'
+    'absolute -right-1 -bottom-1 flex size-9 items-center justify-center rounded-full border-2 border-black bg-sun text-black shadow-[2px_2px_0_var(--color-ink)]'
 
   return (
     <form

@@ -7,7 +7,7 @@ export function ErrorState({ error }: ErrorComponentProps) {
       <h1 className="font-display text-[32px] leading-9 font-extrabold tracking-[-0.03em]">
         {error instanceof Error ? error.message : 'Something went wrong'}
       </h1>
-      <Link to="/" className="font-semibold text-cobalt hover:underline">
+      <Link to="/" className="font-semibold text-cobalt-text hover:underline">
         Back to your chats
       </Link>
     </div>
