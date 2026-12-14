@@ -49,7 +49,7 @@
 }
 
 /*
- * Dark theme (Paper: "Dark mode"; next-themes puts .dark on <html>): the neutrals swap and the accents stay, except
+ * Dark theme (Paper: "Dark mode"; .dark on <html>, see lib/theme.ts): the neutrals swap and the accents stay, except
  * that cobalt text and danger lift so they read on dark. Anything filled with an accent keeps black edges in both themes
  * (`border-black`), like a sticker printed on color; neutral stickers take ink, which turns light here.
  */

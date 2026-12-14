@@ -3,13 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>Bubbles</title>
-    <!-- Sets the theme before the first paint, so dark mode doesn't flash light. next-themes keeps it in sync after. -->
+    <!-- Sets the theme before the first paint, so dark mode doesn't flash light. lib/theme.ts keeps it in sync after. -->
     <script>
       try {
         const t = localStorage.getItem('theme')
-        if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches))
-          document.documentElement.classList.add('dark')
+        const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', dark)
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
       } catch {}
     </script>
   </head>

@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import type { InboxItem } from 'backend/protocol'
 import { MonitorIcon, MoonIcon, SearchIcon, SunIcon } from 'lucide-react'
-import { useTheme } from 'next-themes'
 import { lazy, Suspense, useState } from 'react'
 
 import { Avatar } from '@/components/avatar'
@@ -13,6 +12,7 @@ import { cn } from '@/lib/cn'
 import { describeText, firstName } from '@/lib/group-events'
 import { sessionQuery, signOut as requestSignOut, type Session } from '@/lib/session'
 import { deleteStore } from '@/lib/store'
+import { setTheme, useTheme } from '@/lib/theme'
 import { formatShort } from '@/lib/time'
 import { useTyping } from '@/lib/typing'
 
@@ -183,8 +183,7 @@ const themes = {
 
 /** Cycles device → light → dark. */
 function ThemeButton() {
-  const { theme, setTheme } = useTheme()
-  const { next, label, Icon } = theme === 'light' || theme === 'dark' ? themes[theme] : themes.system
+  const { next, label, Icon } = themes[useTheme()]
 
   return (
     <button
