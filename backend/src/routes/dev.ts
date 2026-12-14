@@ -11,8 +11,12 @@ import { user } from '../db/schema'
 import type { AppEnv } from '../env'
 import { isLocal } from '../limits'
 
-// A separate auth instance carries the test helpers, as Better Auth recommends, so the real one never has them.
-const testAuth = betterAuth({ ...authOptions, plugins: [...authOptions.plugins, testUtils()] })
+const makeTestAuth = () => betterAuth({ ...authOptions, plugins: [...authOptions.plugins, testUtils()] })
+
+// A separate auth instance carries the test helpers, as Better Auth recommends, so the real one never has them. It's
+// built on first use, behind the local check below, so production never builds it. (A dynamic import of the plugin
+// would keep it from loading too, but wrangler then bundles all of `better-auth/plugins`: +0.9 MB.)
+let testAuth: ReturnType<typeof makeTestAuth> | undefined
 
 /**
  * Local-only sign-in as any user, for testing two accounts side by side:
@@ -29,6 +33,7 @@ export const dev = new Hono<AppEnv>().get('/login/:username', async (c) => {
 
   if (!found) throw new HTTPException(404, { message: 'No one has that username' })
 
+  testAuth ??= makeTestAuth()
   const { test } = await testAuth.$context
 
   for (const cookie of await test.getCookies({ userId: found.id })) {
