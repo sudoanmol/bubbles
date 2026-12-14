@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest'
 import type { ChatDO } from '../src/durable-objects/chat'
 import type { UserDO } from '../src/durable-objects/user'
 import { Window } from '../src/limits'
-import type { Message } from '../src/protocol'
+import type { GroupEvent, Message } from '../src/protocol'
 
 const chat = env.CHAT.get(env.CHAT.idFromName('fanout'))
 const user = (uid: string) => env.USER.get(env.USER.idFromName(uid))
@@ -152,5 +152,103 @@ it('trims a change to earlier history per member when members share one read', a
       [4, expect.any(String)],
       [5, ''],
     ])
+  })
+})
+
+// Delivering a batch writes the inbox once; it must end up exactly where delivering the entries one by one does.
+it('delivers a batch of entries to the inbox as one at a time would', async () => {
+  const person = (id: string) => ({ id, name: id })
+
+  const empty = {
+    chat: 'batch',
+    reply: null,
+    edited: null,
+    deleted: false,
+    reactions: {},
+    images: [],
+    voice: null,
+    link: null,
+  }
+
+  const entries = (me: string): Message[] => {
+    const system = (seq: number, event: GroupEvent): Message => ({
+      ...empty,
+      seq,
+      cid: `s${seq}`,
+      ts: seq * 10,
+      rev: seq,
+      sender: 'a',
+      kind: 'system',
+      target: null,
+      body: JSON.stringify(event),
+    })
+
+    const text = (seq: number, sender: string, body: string): Message => ({
+      ...empty,
+      seq,
+      cid: `t${seq}`,
+      ts: seq * 10,
+      rev: seq,
+      sender,
+      kind: 'text',
+      target: null,
+      body,
+    })
+
+    return [
+      system(1, { t: 'created', by: person('a'), name: 'Club' }),
+      text(2, 'a', 'hello'),
+      text(3, 'a', 'again'),
+      { ...text(4, 'a', 'again!'), kind: 'patch', target: 3, edited: 40 },
+      system(5, { t: 'renamed', by: person('a'), name: 'Club 2' }),
+      text(6, me, 'mine'),
+      text(7, 'a', 'later'),
+      system(8, { t: 'renamed', by: person('a'), name: 'Club 3' }),
+      system(9, { t: 'left', by: person(me) }),
+      // A change to an older message: the chat doesn't move up for it, and the preview stays on the entry before.
+      { ...text(10, 'a', 'later!'), kind: 'patch', target: 7, edited: 100 },
+    ]
+  }
+
+  const kind = { kind: 'group' } as const
+
+  // The user's own id is in the last preview (they left), so it's blanked to compare users.
+  const inbox = async (uid: string) =>
+    (await user(uid).inbox()).map((r) => ({
+      ...r,
+      preview: r.preview?.replaceAll(uid, 'me'),
+    }))
+
+  // One call per entry, then the same entries again (a retried fan-out) change nothing.
+  const single = user('batch-single')
+
+  for (const e of entries('batch-single')) await single.deliver([e], kind)
+  const settled = await inbox('batch-single')
+
+  await single.deliver(entries('batch-single').slice(3), kind)
+  // An old rename arriving late doesn't undo a newer one.
+  await single.deliver([entries('batch-single')[4]], kind)
+  expect(await inbox('batch-single')).toEqual(settled)
+
+  // The whole run in one call, and the run split in two, give the same row.
+  await user('batch-all').deliver(entries('batch-all'), kind)
+  await user('batch-split').deliver(entries('batch-split').slice(0, 4), kind)
+  await user('batch-split').deliver(entries('batch-split').slice(4), kind)
+
+  expect(await inbox('batch-all')).toEqual(settled)
+  expect(await inbox('batch-split')).toEqual(settled)
+  // And the row is what the rules say: left after reading their own message, the last rename's name, and the patch not moving the chat up.
+  expect(settled).toMatchObject([{ kind: 'group', name: 'Club 3', active: 0, last_seq: 10, unread: 1, updated_at: 90 }])
+
+  // Every device gets each entry as its own frame, in order.
+  await runInDurableObject(user('batch-live'), async (instance: UserDO, state) => {
+    const { 0: client, 1: server } = new WebSocketPair()
+    state.acceptWebSocket(server)
+    const got: number[] = []
+    client.accept()
+    client.addEventListener('message', (e) => void got.push(JSON.parse(String(e.data)).msg.seq))
+
+    instance.deliver(entries('batch-live'), kind)
+    await vi.waitFor(() => expect(got).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]))
   })
 })

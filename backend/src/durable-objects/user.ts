@@ -9,9 +9,11 @@ import {
   nextRead,
   PING_MS,
   type Ephemeral,
+  type GroupState,
   type Message,
   type Presence,
   type Preview,
+  type ReadState,
   type ServerFrame,
 } from '../protocol'
 import { migrate } from './schema'
@@ -247,36 +249,52 @@ export class UserDO extends DurableObject<CloudflareBindings> {
         .catch((error) => console.error('Presence failed', error))
   }
 
-  /** Called by ChatDO with a chat's next log entries, in order. Safe to call again with entries already stored. */
+  /**
+   * Called by ChatDO with a chat's next log entries, in order, all of one chat. Safe to call again with entries already
+   * stored. The inbox row is read once, every entry folded into it in memory, and written once.
+   */
   deliver(entries: Message[], chat: { kind: 'dm'; peer: string } | { kind: 'group' }) {
+    if (!entries.length) return
+    const id = entries[0].chat
+    const row = this.sql.exec<InboxRow>('SELECT * FROM chat WHERE chat_id = ?', id).toArray()[0]
+    let preview: Preview | null = row?.preview ? JSON.parse(row.preview) : null
+    let read: ReadState = { lastSeq: row?.last_seq ?? 0, readSeq: row?.read_seq ?? 0, unread: row?.unread ?? 0 }
+    let group: GroupState = { name: row?.name ?? '', active: (row?.active ?? 1) === 1 }
+    let updatedAt = row?.updated_at
+
     for (const msg of entries) {
-      const row = this.sql.exec<InboxRow>('SELECT * FROM chat WHERE chat_id = ?', msg.chat).toArray()[0]
-      const current: Preview | null = row?.preview ? JSON.parse(row.preview) : null
-      const preview = nextPreview(current, msg)
-      const lastSeq = row?.last_seq ?? 0
-      const read = nextRead({ lastSeq, readSeq: row?.read_seq ?? 0, unread: row?.unread ?? 0 }, msg, this.uid)
-      const was = { name: row?.name ?? '', active: (row?.active ?? 1) === 1 }
-      const group = msg.seq > lastSeq ? nextGroup(was, msg, this.uid) : was
-      this.sql.exec(
-        `INSERT INTO chat (chat_id, kind, peer_id, last_seq, preview, updated_at, read_seq, unread, name, active)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-         ON CONFLICT (chat_id) DO UPDATE SET last_seq = ?4, preview = ?5, updated_at = ?6, read_seq = ?7, unread = ?8,
-           name = ?9, active = ?10`,
-        msg.chat,
-        chat.kind,
-        chat.kind === 'dm' ? chat.peer : '',
-        read.lastSeq,
-        preview && JSON.stringify(preview),
-        // The chat moves up only for a new message, not for a change to an old one.
-        preview && preview.seq !== current?.seq ? msg.ts : (row?.updated_at ?? msg.ts),
-        read.readSeq,
-        read.unread,
-        chat.kind === 'group' ? group.name : null,
-        group.active ? 1 : 0
-      )
+      const next = nextPreview(preview, msg)
+
+      // The chat moves up only for a new message, not for a change to an old one.
+      updatedAt = next && next.seq !== preview?.seq ? msg.ts : (updatedAt ?? msg.ts)
+
+      // Entries at or before the last one stored were applied already.
+      if (msg.seq > read.lastSeq) group = nextGroup(group, msg, this.uid)
+      read = nextRead(read, msg, this.uid)
+      preview = next
     }
 
-    for (const ws of this.ctx.getWebSockets()) for (const msg of entries) send(ws, { t: 'msg', msg })
+    this.sql.exec(
+      `INSERT INTO chat (chat_id, kind, peer_id, last_seq, preview, updated_at, read_seq, unread, name, active)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+       ON CONFLICT (chat_id) DO UPDATE SET last_seq = ?4, preview = ?5, updated_at = ?6, read_seq = ?7, unread = ?8,
+         name = ?9, active = ?10`,
+      id,
+      chat.kind,
+      chat.kind === 'dm' ? chat.peer : '',
+      read.lastSeq,
+      preview && JSON.stringify(preview),
+      updatedAt,
+      read.readSeq,
+      read.unread,
+      chat.kind === 'group' ? group.name : null,
+      group.active ? 1 : 0
+    )
+
+    // Each frame is the same for every device, so it's written once.
+    const frames = entries.map((msg) => JSON.stringify({ t: 'msg', msg } satisfies ServerFrame))
+
+    for (const ws of this.ctx.getWebSockets()) for (const text of frames) sendText(ws, text)
   }
 
   /** Adds a chat the user opened before anyone has written in it. */
@@ -297,4 +315,9 @@ export class UserDO extends DurableObject<CloudflareBindings> {
 /** Sends to a socket unless it's closing, which would throw; it replays and syncs when it reconnects. */
 function send(ws: WebSocket, frame: ServerFrame) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(frame))
+}
+
+/** `send` for a frame already written out. */
+function sendText(ws: WebSocket, text: string) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(text)
 }
