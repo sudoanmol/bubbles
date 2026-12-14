@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { canEdit, groupEvent, PAGE, type Member, type Read, type Message as Stored } from 'backend/protocol'
-import { isSameDay } from 'date-fns'
 import { BanIcon, ClockIcon, RotateCcwIcon } from 'lucide-react'
 import {
   Fragment,
@@ -43,7 +42,7 @@ import { describe, firstName } from '@/lib/group-events'
 import { withPending, type LocalMessage } from '@/lib/log'
 import { discardMessage, markRead, patchMessage, retryMessage, useConnection } from '@/lib/socket'
 import { cachedOlder, checkAccount, currentUid, saveMessages } from '@/lib/store'
-import { formatDay, formatShort, formatTime } from '@/lib/time'
+import { day, formatDay, formatShort, formatTime } from '@/lib/time'
 import { useTyping } from '@/lib/typing'
 
 // Only someone out of a group sees this bar, so it loads on demand.
@@ -477,7 +476,7 @@ function MessageRow({
 const HOUR = 60 * 60_000
 
 /** A new day, or an hour's quiet: the chat shows the time between them, as iMessage does. */
-const apartInTime = (a: LocalMessage, b: LocalMessage) => !isSameDay(a.ts, b.ts) || b.ts - a.ts > HOUR
+const apartInTime = (a: LocalMessage, b: LocalMessage) => day(a.ts) !== day(b.ts) || b.ts - a.ts > HOUR
 
 function onVisibility(listener: () => void) {
   document.addEventListener('visibilitychange', listener)

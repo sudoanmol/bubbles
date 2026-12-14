@@ -18,6 +18,7 @@ import {
   type Text,
 } from '../backend/src/protocol.ts'
 import { cursor, merge, toReplay, withPending, type Pending } from '../frontend/src/lib/log.ts'
+import { day } from '../frontend/src/lib/time.ts'
 
 const chat = 'c'
 
@@ -263,5 +264,16 @@ assert.deepEqual(applyPatch(note, { t: 'delete', cid: 'd', chat, seq: 1 }, 'a', 
   voice: null,
   link: null,
 })
+
+// Calendar days (time separators, Today/Yesterday) count a 23- or 25-hour DST day as one day.
+process.env.TZ = 'America/New_York'
+
+const at = (local: string) => new Date(local).getTime()
+
+assert.equal(day(at('2026-03-09T00:30')) - day(at('2026-03-07T23:30')), 2)
+
+assert.equal(day(at('2026-11-02T00:10')) - day(at('2026-11-01T23:50')), 1)
+
+assert.equal(day(at('2026-11-01T23:59')), day(at('2026-11-01T00:01')))
 
 console.log('PASS: log rules')
