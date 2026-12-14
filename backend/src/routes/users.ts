@@ -7,8 +7,11 @@ import { user } from '../db/schema'
 import type { AppEnv } from '../env'
 import type { Profile } from '../protocol'
 
-// Same characters usernames allow, so the query is safe inside GLOB/LIKE patterns.
+// Same characters usernames allow, plus a space: none of GLOB's `* ? [`, and `_` is the only one LIKE treats specially.
 const Query = v.pipe(v.string(), v.trim(), v.toLowerCase(), v.regex(/^@?[a-z0-9_. ]{1,30}$/))
+
+/** `s` as literal text in a LIKE pattern written with `ESCAPE '\'`. */
+const literal = (s: string) => s.replace(/[\\%_]/g, '\\$&')
 
 /** People to start a chat with: username prefix, or a word in their name that starts with the query. */
 export const users = new Hono<AppEnv>().get('/', async (c) => {
@@ -16,6 +19,7 @@ export const users = new Hono<AppEnv>().get('/', async (c) => {
 
   if (!parsed.success) return c.json<Profile[]>([])
   const q = parsed.output.replace(/^@/, '')
+  const like = literal(q)
 
   // ponytail: the name match scans the user table; move to an FTS5 index when it holds many users.
   const rows = await drizzle(c.env.DB)
@@ -28,8 +32,8 @@ export const users = new Hono<AppEnv>().get('/', async (c) => {
         isNotNull(user.username),
         or(
           sql`${user.username} GLOB ${`${q}*`}`,
-          sql`lower(${user.name}) LIKE ${`${q}%`}`,
-          sql`lower(${user.name}) LIKE ${`% ${q}%`}`
+          sql`lower(${user.name}) LIKE ${`${like}%`} ESCAPE '\\'`,
+          sql`lower(${user.name}) LIKE ${`% ${like}%`} ESCAPE '\\'`
         )
       )
     )
