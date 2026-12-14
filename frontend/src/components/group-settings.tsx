@@ -252,7 +252,8 @@ function Identity({
           onChange={(e) => setEditing(e.target.value)}
           onBlur={save}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') save()
+            // Not while an IME is composing: that Enter picks the characters. Safari says so only by keyCode 229.
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) save()
 
             if (e.key === 'Escape') {
               e.stopPropagation()

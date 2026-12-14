@@ -68,19 +68,22 @@ export const Route = createFileRoute('/_app/c/$chatId')({
 
 function ChatView() {
   const { chatId } = Route.useParams()
+
+  // Keyed so scroll position, load state, the draft and a reply or edit in progress reset when switching chats.
+  return <Chat key={chatId} chatId={chatId} />
+}
+
+function Chat({ chatId }: { chatId: string }) {
   const { user } = Route.useRouteContext()
   const { data: chat } = useSuspenseQuery(chatQuery(chatId))
   const [mode, setMode] = useState<ComposerMode>(null)
-  // A reply or edit started in another chat doesn't follow you here.
-  const active = mode?.message.chat === chatId ? mode : null
   const names = new Map(chat.members.map((m) => [m.id, m.id === user.id ? 'You' : firstName(m.name)]))
   const title = chat.group?.name ?? chat.members.find((m) => m.id !== user.id)?.name ?? user.name
   // Out of a group (left, removed, or it was deleted): the history stays, the composer goes.
   const inChat = !chat.group || chat.members.some((m) => m.id === user.id && m.left === null)
 
-  // Keyed so scroll position, load state and the draft reset when switching chats.
   return (
-    <Fragment key={chatId}>
+    <>
       <ChatHeader chat={chat} uid={user.id} />
       {/* autoScroll keeps the view pinned to the newest message while you are at the bottom, through layout
           shifts (fonts, older pages, new messages); scrolling up releases it. */}
@@ -102,7 +105,7 @@ function ChatView() {
           uid={user.id}
           placeholder={`Message ${chat.group ? title : firstName(title)}`}
           names={names}
-          mode={active}
+          mode={mode}
           onMode={setMode}
         />
       ) : (
@@ -110,7 +113,7 @@ function ChatView() {
           <LeftGroupBar chat={chat} uid={user.id} />
         </Suspense>
       )}
-    </Fragment>
+    </>
   )
 }
 

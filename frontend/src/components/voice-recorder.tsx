@@ -160,7 +160,7 @@ export default function VoiceRecorder({
     // Enter on a focused button presses it.
     if (e.target instanceof Element && e.target.closest('button')) return
 
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault()
       send()
     }

@@ -9,7 +9,7 @@ import { ProgressRing } from '@/components/progress-ring'
 import { messagesQuery, outboxQuery } from '@/lib/api'
 import { withPending, type LocalMessage } from '@/lib/log'
 import { patchMessage, sendMessage, sendTyping, sendVoice } from '@/lib/socket'
-import { mediaSrc, prepare, upload, UploadRefused, useProgress, type Upload } from '@/lib/upload'
+import { mediaSrc, prepare, release, upload, UploadRefused, useProgress, type Upload } from '@/lib/upload'
 
 // The picker (Base UI Popover + frimousse) loads on first hover or focus of its button, not with the chat.
 const loadEmojiPicker = () => import('@/components/emoji-picker')
@@ -41,8 +41,10 @@ export function Composer({
   onMode: (mode: ComposerMode) => void
 }) {
   const queryClient = useQueryClient()
+  // What you're writing; kept aside while you edit a message, and back when you're done.
   const [body, setBody] = useState('')
-  const [draft, setDraft] = useState('')
+  // The text of the edit in progress, for the edit it belongs to. Choosing Edit (again) starts from the message.
+  const [edit, setEdit] = useState<{ of: ComposerMode; text: string } | null>(null)
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [emojiLoaded, setEmojiLoaded] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -53,9 +55,12 @@ export function Composer({
   const [recording, setRecording] = useState(false)
   const [micError, setMicError] = useState<string | null>(null)
   const editing = mode?.t === 'edit'
+  const text = mode?.t === 'edit' ? (edit?.of === mode ? edit.text : mode.message.body) : body
+  const setText = (value: string) => (editing ? setEdit({ of: mode, text: value }) : setBody(value))
 
   /**
-   * Adds photos (from +, paste or drop), up to MAX_IMAGES.
+   * Adds photos (from +, paste or drop), up to MAX_IMAGES. Each starts uploading as it lands in the tray, so Send
+   * doesn't wait; one that fails for any reason but a refusal is tried again when the message is sent.
    * ponytail: a photo removed after it uploaded stays in R2; sweep unreferenced keys if storage costs matter.
    */
   const addPhotos = (files: File[]) => {
@@ -63,20 +68,16 @@ export function Composer({
 
     for (const file of files.filter((f) => f.type.startsWith('image/')).slice(0, MAX_IMAGES - photos.length))
       prepare(file, uid)
-        .then((photo) => setPhotos((held) => (held.length < MAX_IMAGES ? [...held, photo] : held)))
+        .then((photo) => {
+          setPhotos((held) => (held.length < MAX_IMAGES ? [...held, photo] : held))
+          upload(photo).catch((error) => {
+            if (!(error instanceof UploadRefused)) return
+            setPhotoError(error.message)
+            setPhotos((held) => held.filter((p) => p.key !== photo.key))
+          })
+        })
         .catch((error) => setPhotoError(error instanceof Error ? error.message : 'Could not add that photo'))
   }
-
-  // Photos upload as soon as they're in the tray, so Send doesn't wait. Asking again for one already uploading or up
-  // just gets that upload, so this runs on every change; a failed one is tried again then, or when the message is sent.
-  useEffect(() => {
-    for (const photo of photos)
-      upload(photo).catch((error) => {
-        if (!(error instanceof UploadRefused)) return
-        setPhotoError(error.message)
-        setPhotos((held) => held.filter((p) => p.key !== photo.key))
-      })
-  }, [photos])
 
   // Photos dropped anywhere on the chat land here, except while editing, which has no tray.
   const onDrop = useEffectEvent((files: File[]) => {
@@ -106,49 +107,38 @@ export function Composer({
     if (matchMedia('(pointer: fine)').matches) input.current?.focus()
   }, [])
 
-  // Entering edit puts the message in the field and keeps your draft for after; leaving edit brings the draft back.
-  const [entered, setEntered] = useState<ComposerMode>(null)
-
-  if (mode !== entered) {
-    setEntered(mode)
-
-    if (mode?.t === 'edit') {
-      if (entered?.t !== 'edit') setDraft(body)
-      setBody(mode.message.body)
-    } else if (entered?.t === 'edit') setBody(draft)
-  }
-
   useEffect(() => {
     if (mode) input.current?.focus()
   }, [mode])
 
   const send = () => {
-    const text = body.trim()
+    const trimmed = text.trim()
 
     if (mode?.t === 'edit') {
-      if (text && text !== mode.message.body) patchMessage(queryClient, uid, mode.message, { t: 'edit', body: text })
+      if (trimmed && trimmed !== mode.message.body)
+        patchMessage(queryClient, uid, mode.message, { t: 'edit', body: trimmed })
       onMode(null)
 
       return
     }
 
-    if (!text && !photos.length) return
-    sendMessage(queryClient, chatId, uid, text, mode?.message, photos)
+    if (!trimmed && !photos.length) return
+    sendMessage(queryClient, chatId, uid, trimmed, mode?.message, photos)
     setBody('')
     setPhotos([])
     setPhotoError(null)
     onMode(null)
   }
 
-  const ready = editing ? !!body.trim() : !!body.trim() || photos.length > 0
+  const ready = !!text.trim() || (!editing && photos.length > 0)
   // With nothing to send, the mic takes the send button's place (Paper: "Voice recording").
   const mic = canRecord && !editing && !ready
 
   /** Puts the emoji where the caret was, then hands focus back to the input. */
   const insert = (emoji: string) => {
-    const start = input.current?.selectionStart ?? body.length
-    const end = input.current?.selectionEnd ?? body.length
-    setBody(body.slice(0, start) + emoji + body.slice(end))
+    const start = input.current?.selectionStart ?? text.length
+    const end = input.current?.selectionEnd ?? text.length
+    setText(text.slice(0, start) + emoji + text.slice(end))
     setEmojiOpen(false)
     requestAnimationFrame(() => {
       input.current?.focus()
@@ -214,7 +204,10 @@ export function Composer({
             <Thumb
               key={photo.key}
               photo={photo}
-              onRemove={() => setPhotos((held) => held.filter((p) => p !== photo))}
+              onRemove={() => {
+                setPhotos((held) => held.filter((p) => p !== photo))
+                release(photo.key)
+              }}
             />
           ))}
           {photos.length > 0 && photos.length < MAX_IMAGES && (
@@ -272,7 +265,7 @@ export function Composer({
           </button>
           <div className="relative flex min-h-14 min-w-0 flex-1 items-end gap-1 rounded-[28px] border-2 border-ink bg-paper py-1.5 pr-1.5 pl-5 shadow-sticker">
             {/* Why the mic can't record, in place of the placeholder until you type. */}
-            {micError && !body && (
+            {micError && !text && (
               <span className="pointer-events-none absolute inset-y-0 left-5 flex items-center gap-2 pr-28 text-[15px] leading-[22px] font-medium text-danger">
                 <CircleAlertIcon className="size-4 shrink-0 fill-danger text-paper" strokeWidth={2.5} />
                 <span className="truncate">{micError}</span>
@@ -284,7 +277,7 @@ export function Composer({
               placeholder={micError ? '' : photos.length && !editing ? 'Add a caption' : placeholder}
               rows={1}
               maxLength={MAX_BODY}
-              value={body}
+              value={text}
               onPaste={(e) => {
                 const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
 
@@ -293,13 +286,14 @@ export function Composer({
                 addPhotos(files)
               }}
               onChange={(e) => {
-                setBody(e.target.value)
+                setText(e.target.value)
                 setMicError(null)
 
                 if (e.target.value.trim() && !editing) sendTyping(chatId)
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                // Not while an IME is composing: that Enter picks the characters. Safari says so only by keyCode 229.
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
                   e.preventDefault()
                   send()
                 }
@@ -307,7 +301,7 @@ export function Composer({
                 if (e.key === 'Escape' && mode) onMode(null)
 
                 // Up in an empty field edits your last message, as in Slack and Discord.
-                if (e.key === 'ArrowUp' && !body && !mode) {
+                if (e.key === 'ArrowUp' && !text && !mode) {
                   const last = withPending(
                     chatId,
                     queryClient.getQueryData(messagesQuery(chatId).queryKey) ?? [],
@@ -330,7 +324,7 @@ export function Composer({
               aria-expanded={emojiOpen}
               className={cn(
                 'mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full transition-colors hover:text-ink aria-expanded:bg-wash aria-expanded:text-ink',
-                body ? 'text-ink' : 'text-muted-foreground'
+                text ? 'text-ink' : 'text-muted-foreground'
               )}
               onPointerEnter={() => void loadEmojiPicker()}
               onFocus={() => void loadEmojiPicker()}
