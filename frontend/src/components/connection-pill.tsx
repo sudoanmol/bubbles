@@ -1,6 +1,6 @@
-import { cn } from 'cn'
 import { CircleAlertIcon, WifiOffIcon } from 'lucide-react'
 
+import { cn } from '@/lib/cn'
 import { useConnection } from '@/lib/socket'
 import { useStorageFailed } from '@/lib/store'
 

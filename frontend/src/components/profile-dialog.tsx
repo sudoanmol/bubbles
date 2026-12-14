@@ -136,9 +136,7 @@ function Profile({ user, onDone }: { user: Session['user']; onDone: () => void }
             }}
           />
         </div>
-        <DialogTitle className="font-display text-[26px] leading-[30px] font-extrabold tracking-[-0.03em]">
-          Your profile
-        </DialogTitle>
+        <DialogTitle className="text-[26px] leading-[30px]">Your profile</DialogTitle>
       </div>
 
       <div className="flex flex-col gap-4">
@@ -173,12 +171,13 @@ function Profile({ user, onDone }: { user: Session['user']; onDone: () => void }
 
       <FormError error={pick.error ?? save.error} />
       <div className="flex gap-2.5 pt-1">
-        <Button type="button" variant="outline" className="h-[52px] flex-1 rounded-[14px]" onClick={onDone}>
+        <Button type="button" variant="outline" size="field" className="grow basis-0" onClick={onDone}>
           Cancel
         </Button>
         <Button
           type="submit"
-          className="h-[52px] flex-1 rounded-[14px]"
+          size="field"
+          className="grow basis-0"
           disabled={!name.trim() || !usable || checking || pick.isPending || save.isPending}
         >
           Save

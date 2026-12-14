@@ -69,7 +69,7 @@ export function PeoplePicker({
       <div className="-mx-2 flex min-h-[132px] flex-col">
         <ComboboxList aria-label="People" className="max-h-72 p-0">
           {(p: Profile) => (
-            <ComboboxItem key={p.id} value={p}>
+            <ComboboxItem key={p.id} value={p} className="pr-12">
               <Avatar id={p.id} image={p.image} className="size-10" />
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-[15px] leading-[18px] font-semibold">{p.name}</span>
@@ -78,7 +78,7 @@ export function PeoplePicker({
             </ComboboxItem>
           )}
         </ComboboxList>
-        <ComboboxEmpty className="flex flex-1 items-center empty:hidden">
+        <ComboboxEmpty>
           {!search.trim()
             ? 'Search by name or @username.'
             : results.isFetching || search.trim().toLowerCase() !== q

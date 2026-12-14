@@ -61,11 +61,12 @@ export function ConfirmDialog({ open, onOpenChange, title, description, action, 
       </div>
       <FormError error={run.error} />
       <div className="flex justify-end gap-2.5 pt-1">
-        <Button variant="outline" disabled={run.isPending} autoFocus onClick={() => ref.current?.close()}>
+        <Button variant="outline" size="md" disabled={run.isPending} autoFocus onClick={() => ref.current?.close()}>
           Cancel
         </Button>
         <Button
           variant="danger"
+          size="md"
           disabled={run.isPending}
           onClick={() => {
             run.mutate()

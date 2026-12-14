@@ -82,7 +82,7 @@ function Login() {
         subtitle={signup ? 'One account, every conversation.' : 'Your chats missed you. Probably.'}
       />
 
-      <Button variant="sticker" className="h-[52px]" disabled={google.isPending} onClick={() => google.mutate()}>
+      <Button variant="sticker" size="field" disabled={google.isPending} onClick={() => google.mutate()}>
         <GoogleIcon />
         Continue with Google
       </Button>

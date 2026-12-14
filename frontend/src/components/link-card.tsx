@@ -1,6 +1,7 @@
 import { findLinks, type Link } from 'backend/protocol'
-import { cn } from 'cn'
 import type { MouseEvent, ReactNode } from 'react'
+
+import { cn } from '@/lib/cn'
 
 // A link opens in a new tab and lets go of focus, or coming back would find the bubble focused and its message
 // actions showing.

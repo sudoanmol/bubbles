@@ -41,10 +41,9 @@ export function ChatHeader({ chat, uid }: { chat: Chat; uid: string }) {
       {chat.group && (
         <>
           <Button
-            variant="ghost"
-            size="icon"
+            variant="wash"
+            size="icon-round"
             aria-label="Group settings"
-            className="rounded-full bg-wash text-ink"
             onPointerEnter={preload}
             onFocus={preload}
             onClick={() => {

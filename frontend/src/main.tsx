@@ -1,11 +1,13 @@
 import './styles.css'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRouter, RouterProvider } from '@tanstack/react-router'
-import { ThemeProvider } from 'next-themes'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { followTheme } from './lib/theme'
 import { routeTree } from './routeTree.gen'
+
+followTheme()
 
 const queryClient = new QueryClient()
 
@@ -25,10 +27,8 @@ declare module '@tanstack/react-router' {
 
 createRoot(document.getElementById('app')!).render(
   <StrictMode>
-    <ThemeProvider attribute="class" disableTransitionOnChange>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   </StrictMode>
 )

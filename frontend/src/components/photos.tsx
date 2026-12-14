@@ -1,7 +1,7 @@
 import type { Image } from 'backend/protocol'
-import { cn } from 'cn'
 
 import { ProgressRing } from '@/components/progress-ring'
+import { cn } from '@/lib/cn'
 import { mediaSrc, useProgress } from '@/lib/upload'
 
 /** Most photos shown in a message; the last one shown says how many more there are. */
@@ -29,11 +29,7 @@ export function Photos({
 
   return (
     <div
-      className={cn(
-        'relative grid w-[300px] max-w-full grid-cols-2 gap-1 overflow-hidden',
-        failed && 'opacity-55',
-        className
-      )}
+      className={cn('relative grid max-w-full grid-cols-2 gap-1 overflow-hidden', failed && 'opacity-55', className)}
     >
       {shown.map((image, i) => (
         <button
@@ -75,7 +71,7 @@ function Uploading({ keys }: { keys: string[] }) {
 
   return (
     <span className="absolute inset-0 flex items-center justify-center bg-black/35">
-      <ProgressRing value={progress} />
+      <ProgressRing value={progress} className="size-11" />
     </span>
   )
 }

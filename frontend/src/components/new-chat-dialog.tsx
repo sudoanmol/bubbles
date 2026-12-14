@@ -1,7 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { MAX_GROUP_NAME, type Profile } from 'backend/protocol'
-import { cn } from 'cn'
 import { ArrowLeftIcon, SearchIcon, UsersIcon } from 'lucide-react'
 import { useState } from 'react'
 
@@ -14,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/hooks/use-debounced'
 import { createGroup, inboxQuery, openDm, searchUsersQuery } from '@/lib/api'
+import { cn } from '@/lib/cn'
 
 /**
  * Finds people by name or username as you type and opens the DM, or switches to picking several people and naming a
@@ -47,7 +47,7 @@ export default function NewChatDialog({
       }}
     >
       {/* Keyed so each mode starts empty. */}
-      <DialogContent key={String(group)}>
+      <DialogContent key={String(group)} className="gap-5">
         {group ? (
           <NewGroup onBack={() => setGroup(false)} onCreated={opened} />
         ) : (
@@ -68,7 +68,7 @@ function NewDm({ onGroup, onOpened }: { onGroup: () => void; onOpened: (chat: { 
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <DialogTitle>New chat</DialogTitle>
+        <DialogTitle className="text-[28px] leading-8">New chat</DialogTitle>
         <DialogDescription className="text-[15px]">Who do you want to talk to?</DialogDescription>
       </div>
 
@@ -88,9 +88,8 @@ function NewDm({ onGroup, onOpened }: { onGroup: () => void; onOpened: (chat: { 
           placeholder="Name or username"
           autoCapitalize="none"
           spellCheck={false}
-          showTrigger={false}
         >
-          <SearchIcon className="order-first ml-4 size-4 shrink-0 text-muted-foreground" strokeWidth={2.5} />
+          <SearchIcon className="ml-4 size-4 shrink-0 text-muted-foreground" strokeWidth={2.5} />
         </ComboboxInput>
         <div className="-mx-2 flex min-h-[200px] flex-col gap-0.5">
           {!search.trim() && (
@@ -113,7 +112,7 @@ function NewDm({ onGroup, onOpened }: { onGroup: () => void; onOpened: (chat: { 
               <ComboboxItem
                 key={p.id}
                 value={p}
-                className={cn('pr-2 after:hidden', start.isPending && start.variables === p.username && 'opacity-60')}
+                className={cn('after:hidden', start.isPending && start.variables === p.username && 'opacity-60')}
               >
                 <Avatar id={p.id} image={p.image} className="size-10" />
                 <div className="flex min-w-0 flex-col">
@@ -124,7 +123,7 @@ function NewDm({ onGroup, onOpened }: { onGroup: () => void; onOpened: (chat: { 
             )}
           </ComboboxList>
           {search.trim() && (
-            <ComboboxEmpty className="flex flex-1 items-center empty:hidden">
+            <ComboboxEmpty>
               {results.isFetching || search.trim().toLowerCase() !== q
                 ? 'Looking…'
                 : `No one matches “${search.trim()}”.`}
@@ -166,17 +165,10 @@ function NewGroup({
       }}
     >
       <div className="flex items-center gap-2.5">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Back"
-          className="-ml-2 text-ink"
-          onClick={onBack}
-        >
+        <Button type="button" variant="ghost-ink" size="icon-sm" aria-label="Back" className="-ml-2" onClick={onBack}>
           <ArrowLeftIcon className="size-5" strokeWidth={2.5} />
         </Button>
-        <DialogTitle>New group</DialogTitle>
+        <DialogTitle className="text-[28px] leading-8">New group</DialogTitle>
       </div>
       <Input
         aria-label="Group name"
@@ -185,6 +177,7 @@ function NewGroup({
         value={name}
         onChange={(e) => setName(e.target.value)}
         ref={(el) => el?.focus()}
+        className="text-base"
       />
       <PeoplePicker value={people} onValueChange={setPeople} />
       <FormError error={create.error} />
