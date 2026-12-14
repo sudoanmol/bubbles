@@ -1,5 +1,6 @@
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
-import { cn } from 'cn'
+
+import { cn, type WithClassName } from '@/lib/cn'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -16,7 +17,8 @@ function DropdownMenuContent({
   sideOffset = 4,
   className,
   ...props
-}: MenuPrimitive.Popup.Props & Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>) {
+}: WithClassName<MenuPrimitive.Popup.Props> &
+  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>) {
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
@@ -43,7 +45,7 @@ function DropdownMenuItem({
   className,
   variant = 'default',
   ...props
-}: MenuPrimitive.Item.Props & {
+}: WithClassName<MenuPrimitive.Item.Props> & {
   variant?: 'default' | 'destructive'
 }) {
   return (

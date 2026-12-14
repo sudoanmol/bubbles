@@ -1,4 +1,4 @@
-import { cn } from 'cn'
+import { cn } from '@/lib/cn'
 
 const R = 14
 const AROUND = 2 * Math.PI * R
@@ -9,7 +9,7 @@ export function ProgressRing({ value, className }: { value: number | undefined; 
     <svg
       viewBox="0 0 36 36"
       aria-hidden="true"
-      className={cn('relative size-11', value === undefined && 'motion-safe:animate-spin', className)}
+      className={cn('relative', value === undefined && 'motion-safe:animate-spin', className)}
     >
       <circle cx="18" cy="18" r={R} fill="none" stroke="rgb(255 255 255 / 35%)" strokeWidth="3.5" />
       <circle

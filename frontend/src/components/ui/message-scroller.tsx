@@ -1,9 +1,8 @@
 import { MessageScroller as MessageScrollerPrimitive, useMessageScroller } from '@shadcn/react/message-scroller'
-import { cn } from 'cn'
 import { ArrowDownIcon } from 'lucide-react'
 import * as React from 'react'
 
-import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/cn'
 
 function MessageScrollerProvider(props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>) {
   return <MessageScrollerPrimitive.Provider {...props} />
@@ -42,7 +41,7 @@ function MessageScrollerContent({
   return (
     <MessageScrollerPrimitive.Content
       data-slot="message-scroller-content"
-      className={cn('flex h-max min-h-full flex-col gap-6', className)}
+      className={cn('flex h-max min-h-full flex-col', className)}
       {...props}
     />
   )
@@ -65,28 +64,22 @@ function MessageScrollerItem({
   )
 }
 
+// A sticker button: the press, the shadow and the icon size match Button's `sticker` variant at `icon-sm`.
 function MessageScrollerButton({
   direction = 'end',
   className,
   children,
-  render,
-  variant = 'sticker',
-  size = 'icon-sm',
   ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &
-  Pick<React.ComponentProps<typeof Button>, 'variant' | 'size'>) {
+}: React.ComponentProps<typeof MessageScrollerPrimitive.Button>) {
   return (
     <MessageScrollerPrimitive.Button
       data-slot="message-scroller-button"
       data-direction={direction}
-      data-variant={variant}
-      data-size={size}
       direction={direction}
       className={cn(
-        'absolute inset-s-1/2 -translate-x-1/2 border-border bg-background text-foreground transition-[translate,scale,opacity] duration-200 not-data-[active=true]:pointer-events-none not-data-[active=true]:scale-95 not-data-[active=true]:opacity-0 not-data-[active=true]:duration-400 not-data-[active=true]:ease-[cubic-bezier(0.7,0,0.84,0)] hover:bg-muted hover:text-foreground data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-[cubic-bezier(0.23,1,0.32,1)] data-[direction=end]:bottom-4 data-[direction=end]:not-data-[active=true]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:not-data-[active=true]:-translate-y-full rtl:translate-x-1/2 data-[direction=start]:[&_svg]:rotate-180',
+        'absolute inset-s-1/2 inline-flex size-9 shrink-0 -translate-x-1/2 items-center justify-center gap-2.5 rounded-xl border-2 border-border bg-background font-semibold whitespace-nowrap text-foreground shadow-sticker transition-[translate,scale,opacity] duration-200 outline-none select-none not-data-[active=true]:pointer-events-none not-data-[active=true]:scale-95 not-data-[active=true]:opacity-0 not-data-[active=true]:duration-400 not-data-[active=true]:ease-[cubic-bezier(0.7,0,0.84,0)] hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-60 disabled:active:translate-0 data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-[cubic-bezier(0.23,1,0.32,1)] data-[direction=end]:bottom-4 data-[direction=end]:not-data-[active=true]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:not-data-[active=true]:-translate-y-full rtl:translate-x-1/2 [&_svg]:pointer-events-none [&_svg]:shrink-0 data-[direction=start]:[&_svg]:rotate-180',
         className
       )}
-      render={render ?? <Button variant={variant} size={size} />}
       {...props}
     >
       {children ?? (

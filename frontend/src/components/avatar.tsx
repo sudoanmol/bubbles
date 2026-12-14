@@ -1,5 +1,6 @@
-import { cn } from 'cn'
 import { useId } from 'react'
+
+import { cn } from '@/lib/cn'
 
 // Our palette: sun, gum, cobalt, mint, ink (Paper: "Default avatars").
 const colors = ['#FFD43B', '#FF7EB6', '#2E5BFF', '#1FAE6B', '#121212']
@@ -11,7 +12,7 @@ export function Avatar({ id, image, className }: { id: string; image?: string | 
     <div
       aria-hidden="true"
       className={cn(
-        'size-11 shrink-0 overflow-hidden rounded-full dark:outline-1 dark:-outline-offset-1 dark:outline-ink/20',
+        'shrink-0 overflow-hidden rounded-full dark:outline-1 dark:-outline-offset-1 dark:outline-ink/20',
         className
       )}
     >

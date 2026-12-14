@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { canEdit, MAX_BODY, MAX_IMAGES, previewText } from 'backend/protocol'
-import { cn } from 'cn'
 import { ArrowUpIcon, CircleAlertIcon, MicIcon, PencilIcon, PlusIcon, ReplyIcon, SmileIcon, XIcon } from 'lucide-react'
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { ConnectionPill } from '@/components/connection-pill'
 import { ProgressRing } from '@/components/progress-ring'
 import { messagesQuery, outboxQuery } from '@/lib/api'
+import { cn } from '@/lib/cn'
 import { withPending, type LocalMessage } from '@/lib/log'
 import { patchMessage, sendMessage, sendTyping, sendVoice } from '@/lib/socket'
 import { mediaSrc, prepare, upload, UploadRefused, useProgress, type Upload } from '@/lib/upload'

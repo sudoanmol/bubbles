@@ -33,7 +33,7 @@ export function NewChat({ variant }: { variant: 'icon' | 'cta' }) {
           <PlusIcon className="size-[18px]" strokeWidth={3} />
         </Button>
       ) : (
-        <Button className="h-[52px]" onClick={show} onPointerEnter={preload} onFocus={preload}>
+        <Button size="field" onClick={show} onPointerEnter={preload} onFocus={preload}>
           Start a chat
         </Button>
       )}

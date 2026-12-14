@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import type { InboxItem } from 'backend/protocol'
-import { cn } from 'cn'
 import { MonitorIcon, MoonIcon, SearchIcon, SunIcon } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { lazy, Suspense, useState } from 'react'
@@ -10,6 +9,7 @@ import { Avatar } from '@/components/avatar'
 import { Logo } from '@/components/logo'
 import { NewChat } from '@/components/new-chat'
 import { inboxQuery } from '@/lib/api'
+import { cn } from '@/lib/cn'
 import { describeText, firstName } from '@/lib/group-events'
 import { sessionQuery, signOut as requestSignOut, type Session } from '@/lib/session'
 import { deleteStore } from '@/lib/store'
@@ -81,7 +81,7 @@ export function Sidebar({ user, className }: { user: Session['user']; className?
             <Avatar
               id={item.kind === 'dm' ? item.peer.id : item.chatId}
               image={item.kind === 'dm' ? item.peer.image : null}
-              className={cn(item.kind === 'group' && !item.active && 'opacity-45')}
+              className={cn('size-11', item.kind === 'group' && !item.active && 'opacity-45')}
             />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate text-[15px] leading-[18px] font-semibold group-data-[status=active]:text-paper">
@@ -89,9 +89,12 @@ export function Sidebar({ user, className }: { user: Session['user']; className?
               </span>
               <span
                 className={cn(
-                  'truncate text-sm leading-[18px] text-muted-foreground group-data-[status=active]:text-paper/65',
-                  item.unread > 0 && 'font-medium text-ink',
-                  typing[item.chatId]?.length && 'font-medium text-cobalt-text group-data-[status=active]:text-cobalt'
+                  'truncate text-sm leading-[18px]',
+                  typing[item.chatId]?.length
+                    ? 'font-medium text-cobalt-text group-data-[status=active]:text-cobalt'
+                    : item.unread > 0
+                      ? 'font-medium text-ink group-data-[status=active]:text-paper/65'
+                      : 'text-muted-foreground group-data-[status=active]:text-paper/65'
                 )}
               >
                 {typing[item.chatId]?.length ? 'typing…' : preview(item, user.id)}

@@ -1,8 +1,9 @@
 import { mergeProps } from '@base-ui/react/merge-props'
 import { useRender } from '@base-ui/react/use-render'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { cn } from 'cn'
 import * as React from 'react'
+
+import { cn } from '@/lib/cn'
 
 const bubbleVariants = cva(
   'group/bubble relative flex w-fit max-w-[min(80%,460px)] min-w-0 flex-col gap-1 group-data-[align=end]/message:self-end data-[align=end]:self-end',
@@ -42,7 +43,7 @@ function BubbleContent({ className, render, ...props }: useRender.ComponentProps
     props: mergeProps<'div'>(
       {
         className: cn(
-          'w-fit max-w-full min-w-0 overflow-hidden rounded-bubble border-[1.5px] border-transparent px-4 py-3 text-base leading-[22px] wrap-break-word whitespace-pre-wrap group-data-[align=end]/bubble:self-end',
+          'max-w-full min-w-0 overflow-hidden rounded-bubble border-[1.5px] border-transparent text-base leading-[22px] wrap-break-word whitespace-pre-wrap group-data-[align=end]/bubble:self-end',
           className
         ),
       },

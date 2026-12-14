@@ -1,8 +1,8 @@
 import type { Voice } from 'backend/protocol'
-import { cn } from 'cn'
 import { CircleAlertIcon, PauseIcon, PlayIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { cn } from '@/lib/cn'
 import { mediaSrc } from '@/lib/upload'
 
 /** "0:07": a length in milliseconds as minutes and seconds. */

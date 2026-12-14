@@ -72,7 +72,7 @@ export default function GroupSettings({
         }
       }}
     >
-      <DialogContent>
+      <DialogContent className="gap-5">
         {view === 'add' ? (
           <AddPeople
             members={members}
@@ -133,7 +133,7 @@ export default function GroupSettings({
                     {admin && m.id !== uid && (
                       <DropdownMenu>
                         <DropdownMenuTrigger
-                          render={<Button variant="ghost" size="icon-xs" className="size-8 text-ink" />}
+                          render={<Button variant="ghost-ink" size="icon-round-sm" />}
                           aria-label={`Manage ${m.name}`}
                         >
                           <EllipsisIcon className="size-4" />
@@ -161,19 +161,15 @@ export default function GroupSettings({
             {me && (
               <div className="flex flex-col gap-2.5">
                 <Button
-                  variant="outline"
-                  className="h-12 text-[15px] text-danger"
+                  variant="outline-danger"
+                  size="lg"
                   onClick={() => (onlyAdmin ? setView('handover') : setConfirming({ t: 'leave' }))}
                 >
                   <LogOutIcon className="size-4" strokeWidth={2.5} />
                   Leave group
                 </Button>
                 {admin && (
-                  <Button
-                    variant="outline"
-                    className="h-12 text-[15px] text-danger"
-                    onClick={() => setConfirming({ t: 'delete' })}
-                  >
+                  <Button variant="outline-danger" size="lg" onClick={() => setConfirming({ t: 'delete' })}>
                     <TrashIcon className="size-4" strokeWidth={2.5} />
                     Delete group
                   </Button>
@@ -271,7 +267,7 @@ function Identity({
           )}
         </div>
       )}
-      <DialogDescription className="-mt-1.5">{count === 1 ? '1 member' : `${count} members`}</DialogDescription>
+      <DialogDescription className="-mt-1.5 text-sm">{count === 1 ? '1 member' : `${count} members`}</DialogDescription>
     </div>
   )
 }
@@ -294,10 +290,10 @@ function AddPeople({
   return (
     <>
       <div className="flex items-center gap-2.5">
-        <Button variant="ghost" size="icon-sm" aria-label="Back" className="-ml-2 text-ink" onClick={onBack}>
+        <Button variant="ghost-ink" size="icon-sm" aria-label="Back" className="-ml-2" onClick={onBack}>
           <ArrowLeftIcon className="size-5" strokeWidth={2.5} />
         </Button>
-        <DialogTitle>Add people</DialogTitle>
+        <DialogTitle className="text-[28px] leading-8">Add people</DialogTitle>
       </div>
       <PeoplePicker value={people} onValueChange={setPeople} exclude={new Set(members.map((m) => m.id))} />
       <FormError error={error} />
@@ -352,12 +348,13 @@ function Handover({
       </RadioGroup>
       <FormError error={error} />
       <div className="flex gap-2.5">
-        <Button variant="outline" className="h-12 flex-1 text-[15px]" onClick={onCancel}>
+        <Button variant="outline" size="lg" className="grow basis-0" onClick={onCancel}>
           Cancel
         </Button>
         <Button
           variant="danger"
-          className="h-12 flex-[1.6] text-[15px]"
+          size="lg"
+          className="grow-[1.6] basis-0"
           disabled={!successor || pending}
           onClick={() => successor && onLeave(successor)}
         >

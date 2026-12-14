@@ -1,5 +1,6 @@
-import { cn } from 'cn'
 import * as React from 'react'
+
+import { cn } from '@/lib/cn'
 
 function MessageGroup({ className, ...props }: React.ComponentProps<'div'>) {
   return <div data-slot="message-group" className={cn('flex min-w-0 flex-col gap-1.5', className)} {...props} />

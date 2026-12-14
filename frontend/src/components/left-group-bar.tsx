@@ -29,7 +29,7 @@ export default function LeftGroupBar({ chat, uid }: { chat: Chat; uid: string })
     <div className="shrink-0 px-4 pt-2 pb-4 md:px-7 md:pb-6">
       <div className="flex min-h-14 items-center justify-center gap-3.5 rounded-[28px] border-[1.5px] border-line bg-paper px-5">
         <span className="text-[15px] text-muted-foreground">{reason}</span>
-        <Button variant="outline" size="sm" className="rounded-full text-danger" onClick={() => setConfirming(true)}>
+        <Button variant="outline-danger" size="pill" onClick={() => setConfirming(true)}>
           Delete chat
         </Button>
       </div>

@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { canEdit, groupEvent, PAGE, type Member, type Read, type Message as Stored } from 'backend/protocol'
-import { cn } from 'cn'
 import { isSameDay } from 'date-fns'
 import { BanIcon, ClockIcon, RotateCcwIcon } from 'lucide-react'
 import {
@@ -39,6 +38,7 @@ import {
 import { VoiceNote } from '@/components/voice-note'
 import { useNow } from '@/hooks/use-now'
 import { api, chatQuery, hydrateChat, messagesQuery, outboxQuery, upsertMessages } from '@/lib/api'
+import { cn } from '@/lib/cn'
 import { describe, firstName } from '@/lib/group-events'
 import { withPending, type LocalMessage } from '@/lib/log'
 import { discardMessage, markRead, patchMessage, retryMessage, useConnection } from '@/lib/socket'
@@ -382,17 +382,25 @@ function MessageRow({
                   sending={m.seq === null && !m.failed}
                   failed={m.failed}
                   onOpen={(index) => onView(index)}
-                  className={cn('rounded-bubble group-data-[align=end]/bubble:self-end', corners(mine, first, last))}
+                  className={cn(
+                    'w-[300px] rounded-bubble group-data-[align=end]/bubble:self-end',
+                    corners(mine, first, last)
+                  )}
                 />
               ) : (
                 <BubbleContent
                   className={cn(
                     corners(mine, first, last),
-                    (m.reply || m.link) && 'flex flex-col gap-2.5 p-2 pb-3',
                     // The photos set the width; a caption wraps under them.
-                    m.images.length > 0 && 'flex w-[311px] flex-col gap-1 p-1',
-                    m.link && !m.images.length && 'w-[360px]',
-                    m.voice && !m.reply && 'py-2 pr-4 pl-2'
+                    m.images.length > 0
+                      ? 'flex w-[311px] flex-col gap-1 p-1'
+                      : m.link
+                        ? 'flex w-[360px] flex-col gap-2.5 p-2 pb-3'
+                        : m.reply
+                          ? 'flex w-fit flex-col gap-2.5 p-2 pb-3'
+                          : m.voice
+                            ? 'w-fit py-2 pr-4 pl-2'
+                            : 'w-fit px-4 py-3'
                   )}
                 >
                   {m.reply && (

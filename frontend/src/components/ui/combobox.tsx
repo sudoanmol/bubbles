@@ -1,14 +1,14 @@
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
-import { cn } from 'cn'
 import { XIcon, CheckIcon } from 'lucide-react'
 import type { ComponentPropsWithRef } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { cn, type WithClassName } from '@/lib/cn'
 
 const Combobox = ComboboxPrimitive.Root
 
 /** A search field: `children` (an icon) sit before the text. */
-function ComboboxInput({ className, children, ...props }: ComboboxPrimitive.Input.Props) {
+function ComboboxInput({ className, children, ...props }: WithClassName<ComboboxPrimitive.Input.Props>) {
   return (
     <label
       className={cn(
@@ -25,25 +25,22 @@ function ComboboxInput({ className, children, ...props }: ComboboxPrimitive.Inpu
   )
 }
 
-function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Props) {
+function ComboboxList({ className, ...props }: WithClassName<ComboboxPrimitive.List.Props>) {
   return (
     <ComboboxPrimitive.List
       data-slot="combobox-list"
-      className={cn(
-        'no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:p-0',
-        className
-      )}
+      className={cn('no-scrollbar scroll-py-1 overflow-y-auto overscroll-contain', className)}
       {...props}
     />
   )
 }
 
-function ComboboxItem({ className, children, ...props }: ComboboxPrimitive.Item.Props) {
+function ComboboxItem({ className, children, ...props }: WithClassName<ComboboxPrimitive.Item.Props>) {
   return (
     <ComboboxPrimitive.Item
       data-slot="combobox-item"
       className={cn(
-        "relative flex w-full cursor-pointer items-center gap-3 rounded-[14px] p-2 pr-12 outline-hidden select-none after:absolute after:right-3 after:size-6 after:rounded-full after:border-2 after:border-dash data-highlighted:bg-wash data-selected:after:hidden data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex w-full cursor-pointer items-center gap-3 rounded-[14px] p-2 outline-hidden select-none after:absolute after:right-3 after:size-6 after:rounded-full after:border-2 after:border-dash data-highlighted:bg-wash data-selected:after:hidden data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
@@ -60,12 +57,12 @@ function ComboboxItem({ className, children, ...props }: ComboboxPrimitive.Item.
   )
 }
 
-function ComboboxEmpty({ className, ...props }: ComboboxPrimitive.Empty.Props) {
+function ComboboxEmpty({ className, ...props }: WithClassName<ComboboxPrimitive.Empty.Props>) {
   return (
     <ComboboxPrimitive.Empty
       data-slot="combobox-empty"
       className={cn(
-        'hidden w-full justify-center py-2 text-center text-sm text-muted-foreground group-data-empty/combobox-content:flex',
+        'flex w-full flex-1 items-center justify-center py-2 text-center text-sm text-muted-foreground empty:hidden',
         className
       )}
       {...props}
@@ -73,10 +70,7 @@ function ComboboxEmpty({ className, ...props }: ComboboxPrimitive.Empty.Props) {
   )
 }
 
-function ComboboxChips({
-  className,
-  ...props
-}: ComponentPropsWithRef<typeof ComboboxPrimitive.Chips> & ComboboxPrimitive.Chips.Props) {
+function ComboboxChips({ className, ...props }: WithClassName<ComponentPropsWithRef<typeof ComboboxPrimitive.Chips>>) {
   return (
     <ComboboxPrimitive.Chips
       data-slot="combobox-chips"
@@ -89,7 +83,7 @@ function ComboboxChips({
   )
 }
 
-function ComboboxChip({ className, children, ...props }: ComboboxPrimitive.Chip.Props) {
+function ComboboxChip({ className, children, ...props }: WithClassName<ComboboxPrimitive.Chip.Props>) {
   return (
     <ComboboxPrimitive.Chip
       data-slot="combobox-chip"
@@ -112,7 +106,7 @@ function ComboboxChip({ className, children, ...props }: ComboboxPrimitive.Chip.
   )
 }
 
-function ComboboxChipsInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
+function ComboboxChipsInput({ className, ...props }: WithClassName<ComboboxPrimitive.Input.Props>) {
   return (
     <ComboboxPrimitive.Input
       data-slot="combobox-chip-input"
