@@ -13,9 +13,9 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 
-import { FormError } from '@/components/auth-layout'
 import { Avatar } from '@/components/avatar'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { FormError } from '@/components/form-error'
 import { PeoplePicker } from '@/components/people-picker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'

@@ -94,7 +94,13 @@ export const media = new Hono<AppEnv>()
     // A byte range when asked for one: an audio player needs it to jump into a voice message it hasn't downloaded.
     const { first, last } = span(obj)
 
-    if (first === 0 && last === obj.size - 1) return c.body(obj.body, 200, headers)
+    // R2 always reports a range, and serves the whole file for one it ignores (several, nonsense, past the end). So a
+    // 206 goes to a single range it honoured, even one covering the whole file: Safari's audio player won't play a file
+    // whose range requests get a 200.
+    const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(c.req.header('range') ?? '') ?? []
+    const honoured = from ? Number(from) === first : !!to
+
+    if (!honoured) return c.body(obj.body, 200, headers)
 
     return c.body(obj.body, 206, { ...headers, 'content-range': `bytes ${first}-${last}/${obj.size}` })
   })

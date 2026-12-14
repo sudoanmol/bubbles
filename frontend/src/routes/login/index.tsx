@@ -1,7 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 
-import { AuthHeading, AuthLayout, FormError } from '@/components/auth-layout'
+import { AuthHeading, AuthLayout } from '@/components/auth-layout'
+import { FormError } from '@/components/form-error'
 import { TextField } from '@/components/text-field'
 import { Button } from '@/components/ui/button'
 import { authClient, unwrap } from '@/lib/auth'

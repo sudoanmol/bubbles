@@ -201,3 +201,13 @@ it('does not keep an upload that is not as long as it said', async () => {
   expect(res?.status ?? 500).toBe(500)
   expect(await env.MEDIA.head(`a/${key}`)).toBe(null)
 })
+
+it('answers a range covering the whole file with 206', async () => {
+  await env.MEDIA.put(rangeKey, '0123456789')
+
+  for (const range of ['bytes=0-', 'bytes=0-9']) {
+    const res = await ranged(range)
+    expect(res.status, range).toBe(206)
+    expect(res.headers.get('content-range'), range).toBe('bytes 0-9/10')
+  }
+})

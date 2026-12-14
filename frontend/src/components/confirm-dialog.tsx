@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
-import { FormError } from '@/components/auth-layout'
+import { FormError } from '@/components/form-error'
 import { Button } from '@/components/ui/button'
 
 export type ConfirmDialogProps = {
