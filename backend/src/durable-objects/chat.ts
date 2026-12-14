@@ -115,6 +115,11 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
     return rows.some((r) => r.user_id === uid) ? rows : null
   }
 
+  /** `uid`'s row, past or present member, or undefined if they never were one. One primary-key read. */
+  member(uid: string) {
+    return this.sql.exec<MemberRow>('SELECT * FROM member WHERE user_id = ?', uid).toArray()[0]
+  }
+
   /**
    * The chat as `uid` may see it, or null if they were never in it. Someone out of a group sees it as it was at the
    * entry that took them out: who was in it, how far they'd read, its name, and nothing since.
@@ -478,7 +483,7 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
    * ponytail: receipts to others aren't retried; a device that misses one catches up when it next loads the chat.
    */
   markRead(uid: string, seq: number): Extract<ServerFrame, { t: 'read' }> | null {
-    const me = this.members(uid)?.find((m) => m.user_id === uid)
+    const me = this.member(uid)
 
     if (!me) return null
     // Someone out of the group can read up to the entry that took them out.
@@ -509,13 +514,15 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
     if (this.active(uid)) this.relay(uid, { t: 'typing', chat: this.id, uid })
   }
 
-  /** Passes an ephemeral frame from `uid` to every other member's devices, once, without waiting. */
+  /** Passes an ephemeral frame from `uid` to every other member still in the chat, once, without waiting. */
   relay(uid: string, frame: Ephemeral) {
-    for (const m of this.members(uid) ?? [])
-      if (m.user_id !== uid && m.left_seq === null)
-        void this.env.USER.get(this.env.USER.idFromName(m.user_id))
-          .push(frame)
-          .catch((error) => console.error('Relay failed', error))
+    for (const { user_id } of this.sql.exec<{ user_id: string }>(
+      'SELECT user_id FROM member WHERE user_id != ? AND left_seq IS NULL',
+      uid
+    ))
+      void this.env.USER.get(this.env.USER.idFromName(user_id))
+        .push(frame)
+        .catch((error) => console.error('Relay failed', error))
   }
 
   alarm() {
@@ -556,18 +563,26 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
           return
         }
 
-        const members = this.sql
-          .exec<{ user_id: string }>('SELECT user_id FROM member')
-          .toArray()
-          .map((r) => r.user_id)
-
         const group = this.group !== undefined
+
+        // A DM has two members, and each is the other's peer. (A group's frame names no one.)
+        const members = group
+          ? []
+          : this.sql
+              .exec<{ user_id: string }>('SELECT user_id FROM member')
+              .toArray()
+              .map((r) => r.user_id)
+
+        // Members that are behind mostly stand at the same place, so each page is read once; `since` only trims it.
+        const pages = new Map<string, Message[]>()
 
         const results = await Promise.allSettled(
           behind.map(async ({ user_id, seq, since, until }) => {
-            const entries = this.read('seq > ? AND seq <= ? ORDER BY seq LIMIT ?', seq, until, PAGE).map((m) =>
-              withoutEarlier(m, since)
-            )
+            const at = `${seq}:${until}`
+            let page = pages.get(at)
+
+            if (!page) pages.set(at, (page = this.read('seq > ? AND seq <= ? ORDER BY seq LIMIT ?', seq, until, PAGE)))
+            const entries = page.map((m) => withoutEarlier(m, since))
 
             await this.env.USER.get(this.env.USER.idFromName(user_id)).deliver(
               entries,
@@ -607,7 +622,7 @@ export class ChatDO extends DurableObject<CloudflareBindings> {
    * goes back past the entry that added them; a client holding entries from before that drops them the same way.
    */
   messages(uid: string, { before, after }: { before?: number; after?: number } = {}): Message[] | null {
-    const me = this.members(uid)?.find((m) => m.user_id === uid)
+    const me = this.member(uid)
 
     if (!me) return null
     // Someone out of the group keeps the history up to the entry that took them out, and nothing after it.

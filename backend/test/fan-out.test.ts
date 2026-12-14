@@ -106,3 +106,51 @@ it('closes a socket over the frame limit instead of refusing, so its outbox repl
     expect(got).toEqual([])
   })
 })
+
+// Members behind by the same range are sent from one read of the log, but each still gets it as they may see it.
+it('trims a change to earlier history per member when members share one read', async () => {
+  const group = env.CHAT.get(env.CHAT.idFromName('fanout-trim'))
+  const p = (id: string) => ({ id, name: id })
+
+  await runInDurableObject(group, async (instance: ChatDO, state) => {
+    const got = new Map<string, Message[]>()
+
+    // Nobody is reachable while the log grows, so every member is behind from the start.
+    const stub = (up: boolean) => ({
+      idFromName: (name: string) => env.USER.idFromName(name),
+      get: (id: DurableObjectId) => ({
+        push: () => Promise.resolve(),
+        deliver: (entries: Message[]) => {
+          if (!up) return Promise.reject(new Error('down'))
+          got.set(String(id), entries)
+
+          return Promise.resolve()
+        },
+      }),
+    })
+
+    Object.assign(instance, { env: { ...env, USER: stub(false) } })
+    instance.create('a', 'Trim', [p('a'), p('b')])
+    instance.write('a', { t: 'send', cid: '01JAX9ZZZZZZZZZZZZZZZZZZZ1', chat: 'fanout-trim', body: 'secret' }) // 3
+    instance.manage('a', p('a'), { t: 'add', users: [p('d')] }) // 4: d starts here
+    instance.write('a', { t: 'react', cid: '01JAX9ZZZZZZZZZZZZZZZZZZZ2', chat: 'fanout-trim', seq: 3, emoji: '🔥' }) // 5
+
+    while (instance.fanning) await new Promise((r) => setTimeout(r))
+
+    // a and d both stand at 3, so both read the same range; d joined at 4, so the change to entry 3 must lose its text.
+    state.storage.sql.exec("UPDATE delivery SET seq = 3 WHERE user_id IN ('a', 'd')")
+    Object.assign(instance, { env: { ...env, USER: stub(true) } })
+    await instance.fanOut()
+
+    const body = (uid: string) => got.get(String(env.USER.idFromName(uid)))?.map((m) => [m.seq, m.body]) ?? []
+
+    expect(body('a')).toEqual([
+      [4, expect.any(String)],
+      [5, 'secret'],
+    ])
+    expect(body('d')).toEqual([
+      [4, expect.any(String)],
+      [5, ''],
+    ])
+  })
+})
