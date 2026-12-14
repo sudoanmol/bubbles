@@ -19,7 +19,6 @@
     "@tanstack/react-router": "1.170.46",
     "backend": "workspace:*",
     "better-auth": "^1.7.14",
-    "class-variance-authority": "^0.7.1",
     "date-fns": "^4.4.0",
     "frimousse": "^0.4.0",
     "idb": "^8.0.4",
