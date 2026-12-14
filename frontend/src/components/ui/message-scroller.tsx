@@ -1,9 +1,4 @@
-import {
-  MessageScroller as MessageScrollerPrimitive,
-  useMessageScroller,
-  useMessageScrollerScrollable,
-  useMessageScrollerVisibility,
-} from '@shadcn/react/message-scroller'
+import { MessageScroller as MessageScrollerPrimitive, useMessageScroller } from '@shadcn/react/message-scroller'
 import { cn } from 'cn'
 import { ArrowDownIcon } from 'lucide-react'
 import * as React from 'react'
@@ -112,6 +107,4 @@ export {
   MessageScrollerItem,
   MessageScrollerButton,
   useMessageScroller,
-  useMessageScrollerScrollable,
-  useMessageScrollerVisibility,
 }

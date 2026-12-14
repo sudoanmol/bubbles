@@ -17,8 +17,8 @@
       "ignoreUnresolved": ["../worker-configuration.d.ts"],
     },
     "frontend": {
-      // shadcn components keep their unused parts so they stay close to upstream; the build drops them.
-      "ignoreIssues": { "src/components/ui/**": ["exports"] },
+      // Being reworked on another branch (native dialogs); drop this once that lands.
+      "ignoreIssues": { "src/components/ui/{dialog,alert-dialog}.tsx": ["exports"] },
     },
   },
 }

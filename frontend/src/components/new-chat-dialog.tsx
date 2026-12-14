@@ -88,9 +88,8 @@ function NewDm({ onGroup, onOpened }: { onGroup: () => void; onOpened: (chat: { 
           placeholder="Name or username"
           autoCapitalize="none"
           spellCheck={false}
-          showTrigger={false}
         >
-          <SearchIcon className="order-first ml-4 size-4 shrink-0 text-muted-foreground" strokeWidth={2.5} />
+          <SearchIcon className="ml-4 size-4 shrink-0 text-muted-foreground" strokeWidth={2.5} />
         </ComboboxInput>
         <div className="-mx-2 flex min-h-[200px] flex-col gap-0.5">
           {!search.trim() && (
