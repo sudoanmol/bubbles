@@ -46,7 +46,10 @@ export function stopTyping(chat: string, uid: string) {
     )
 }
 
-/** Who is typing in each chat. */
-export function useTyping() {
-  return useSyncExternalStore(listeners.subscribe, () => typing)
+// The same empty list every time, so a chat nobody types in never looks changed.
+const nobody: string[] = []
+
+/** Who is typing in one chat. A change in another chat leaves this one's list as it was, so it doesn't re-render. */
+export function useTyping(chat: string) {
+  return useSyncExternalStore(listeners.subscribe, () => typing[chat] ?? nobody)
 }

@@ -17,7 +17,7 @@ import {
   type ReadState,
   type Text,
 } from '../backend/src/protocol.ts'
-import { cursor, merge, toReplay, withPending, type Pending } from '../frontend/src/lib/log.ts'
+import { cursor, merge, newestSent, toReplay, withPending, type Pending } from '../frontend/src/lib/log.ts'
 
 const chat = 'c'
 
@@ -164,6 +164,25 @@ assert.deepEqual(readAfter([...fromB, text(3), fromB[0]]), { lastSeq: 3, readSeq
 
 // Read up to 1 already (a receipt beat the delivery): only 2 is unread.
 assert.equal(readAfter(fromB, { lastSeq: 0, readSeq: 1, unread: 0 }).unread, 1)
+
+// Someone has read at least up to their own newest stored message: not a group event they made, not one still
+// pending, and not anyone else's. Someone with none has no entry.
+const sent = newestSent(
+  [
+    text(1, { sender: 'b' }),
+    text(2, { sender: 'c' }),
+    text(3, { sender: 'b' }),
+    { ...text(4, { sender: 'b' }), kind: 'system' },
+    text(5, { sender: 'a' }),
+    { ...text(6, { sender: 'c' }), seq: null },
+  ],
+  ['b', 'c', 'd']
+)
+
+assert.deepEqual([...sent].map(([id, m]) => [id, m.seq]).sort(), [
+  ['b', 3],
+  ['c', 2],
+])
 
 // Edits close 15 minutes after sending; deletes and reactions don't.
 const edit = { t: 'edit', cid: 'e', chat, seq: 1, body: 'late' } as const

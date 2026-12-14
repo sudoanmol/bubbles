@@ -79,7 +79,8 @@ function memberLine(chat: Chat, uid: string) {
 /** Online, or when they were last seen, under the name in a DM's header (Paper: "Typing & presence"). */
 function PresenceLine({ chatId, peer }: { chatId: string; peer: Profile }) {
   const presence = useQuery(presenceQuery(chatId)).data?.[peer.id]
-  const now = useNow(60_000)
+  // The clock only runs while it's showing how long ago they were here.
+  const now = useNow(() => (presence?.online || !presence?.lastSeen ? null : 60_000))
 
   if (presence?.online) return <span className="text-[13px] leading-4 font-medium text-mint">online</span>
 

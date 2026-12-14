@@ -40,7 +40,7 @@ import { VoiceNote } from '@/components/voice-note'
 import { useNow } from '@/hooks/use-now'
 import { api, chatQuery, hydrateChat, messagesQuery, outboxQuery, upsertMessages } from '@/lib/api'
 import { describe, firstName } from '@/lib/group-events'
-import { withPending, type LocalMessage } from '@/lib/log'
+import { newestSent, withPending, type LocalMessage } from '@/lib/log'
 import { discardMessage, markRead, patchMessage, retryMessage, useConnection } from '@/lib/socket'
 import { cachedOlder, checkAccount, currentUid, saveMessages } from '@/lib/store'
 import { formatDay, formatShort, formatTime } from '@/lib/time'
@@ -56,6 +56,10 @@ export const Route = createFileRoute('/_app/c/$chatId')({
   // The local copy renders first; the network only blocks a chat this device has never opened.
   loader: async ({ context: { queryClient }, params: { chatId } }) => {
     await hydrateChat(queryClient, chatId)
+
+    // Never opened here: its messages load alongside the chat rather than after it. Opened before, they sync once
+    // the list is on screen.
+    if (!queryClient.getQueryData(messagesQuery(chatId).queryKey)) void queryClient.prefetchQuery(messagesQuery(chatId))
     await queryClient.query({ ...chatQuery(chatId), staleTime: 'static' })
   },
   component: ChatView,
@@ -138,7 +142,6 @@ function MessageList({
   const [deleting, setDeleting] = useState<LocalMessage | null>(null)
   const [viewing, setViewing] = useState<{ message: LocalMessage; index: number } | null>(null)
   const { scrollToEnd } = useMessageScroller()
-  const typing = (useTyping()[chatId] ?? []).filter((id) => id !== uid)
 
   // Sending a message always brings you to the end, wherever you were, as in every messenger.
   const newest = messages.at(-1)
@@ -147,28 +150,29 @@ function MessageList({
     if (justSent) scrollToEnd()
   }, [justSent, scrollToEnd])
 
-  // The clock the edit window is checked against; Edit disappears within half a minute of the window closing.
-  const now = useNow(30_000)
-
-  // An open chat in a visible tab is read up to its newest entry; sent again on reconnect (the socket forgets it).
-  const visible = useSyncExternalStore(onVisibility, () => document.visibilityState === 'visible')
-  const connection = useConnection()
-  const end = log.at(-1)?.seq
-  useEffect(() => {
-    if (visible && end) markRead(queryClient, chatId, end)
-  }, [queryClient, chatId, end, visible, connection])
+  // The clock the edit window is checked against; Edit disappears within half a minute of the window closing. It
+  // stops once none of yours can still be edited, and starts again with your next message.
+  const now = useNow((at) => (messages.some((m) => m.kind === 'text' && canEdit(m, uid, at)) ? 30_000 : null))
 
   // How far each of the others has read: their receipt, or their own newest message, whichever is later.
   const others = members.filter((m) => m.id !== uid)
 
+  const sentBy = newestSent(
+    messages,
+    others.map((m) => m.id)
+  )
+
   const readOf = new Map<string, Read>(
     others.map((m) => {
-      const theirs = messages.findLast((x) => x.sender === m.id && x.kind === 'text' && x.seq !== null)
+      const theirs = sentBy.get(m.id)
       const read = reads[m.id] ?? { seq: 0, ts: 0 }
 
       return [m.id, theirs?.seq && theirs.seq > read.seq ? { seq: theirs.seq, ts: theirs.ts } : read]
     })
   )
+
+  // The message each reply quotes, looked up once rather than searched for per reply.
+  const bySeq = new Map(messages.map((m) => [m.seq, m]))
 
   /** Under your newest message: who has read it. A DM says when; a group names them (Paper: "Groups: …"). */
   const receipt = (m: LocalMessage): ReactNode => {
@@ -247,7 +251,7 @@ function MessageList({
                         last={i === run.length - 1}
                         labelled={labelled}
                         sender={sender}
-                        quoted={m.reply ? messages.find((q) => q.seq === m.reply!.seq) : undefined}
+                        quoted={m.reply ? bySeq.get(m.reply.seq) : undefined}
                         names={names}
                         editable={canEdit(m, uid, now)}
                         readOnly={readOnly}
@@ -263,23 +267,11 @@ function MessageList({
               </Fragment>
             )
           })}
-          {/* Paper: "Typing & presence". */}
-          {typing.length > 0 && (
-            <MessageScrollerItem className="mt-2 flex items-end gap-2 self-start">
-              {group && <Avatar id={typing[0]} image={byId.get(typing[0])?.image} className="size-7" />}
-              <output
-                aria-label={`${typing.map((id) => names.get(id) ?? 'Someone').join(', ')} typing`}
-                className="flex gap-[5px] rounded-bubble rounded-bl-[6px] border-[1.5px] border-line bg-paper px-4 py-3.5"
-              >
-                {['bg-gum', 'bg-sun [animation-delay:150ms]', 'bg-cobalt [animation-delay:300ms]'].map((dot) => (
-                  <span key={dot} className={cn('size-2 rounded-full motion-safe:animate-typing', dot)} />
-                ))}
-              </output>
-            </MessageScrollerItem>
-          )}
+          <TypingIndicator chatId={chatId} uid={uid} group={group} names={names} byId={byId} />
         </MessageScrollerContent>
       </MessageScrollerViewport>
       <MessageScrollerButton />
+      <MarkRead chatId={chatId} end={log.at(-1)?.seq} />
       {viewing && (
         <Suspense>
           <PhotoViewer
@@ -308,6 +300,57 @@ function MessageList({
       />
     </MessageScroller>
   )
+}
+
+/**
+ * Who is typing here (Paper: "Typing & presence"). Its own component, so typing anywhere re-renders only this, and
+ * only for this chat.
+ */
+function TypingIndicator({
+  chatId,
+  uid,
+  group,
+  names,
+  byId,
+}: {
+  chatId: string
+  uid: string
+  group: boolean
+  names: Map<string, string>
+  byId: Map<string, Member>
+}) {
+  const typing = useTyping(chatId).filter((id) => id !== uid)
+
+  if (!typing.length) return null
+
+  return (
+    <MessageScrollerItem className="mt-2 flex items-end gap-2 self-start">
+      {group && <Avatar id={typing[0]} image={byId.get(typing[0])?.image} className="size-7" />}
+      <output
+        aria-label={`${typing.map((id) => names.get(id) ?? 'Someone').join(', ')} typing`}
+        className="flex gap-[5px] rounded-bubble rounded-bl-[6px] border-[1.5px] border-line bg-paper px-4 py-3.5"
+      >
+        {['bg-gum', 'bg-sun [animation-delay:150ms]', 'bg-cobalt [animation-delay:300ms]'].map((dot) => (
+          <span key={dot} className={cn('size-2 rounded-full motion-safe:animate-typing', dot)} />
+        ))}
+      </output>
+    </MessageScrollerItem>
+  )
+}
+
+/**
+ * An open chat in a visible tab is read up to its newest entry; sent again on reconnect (the socket forgets it). Its
+ * own component, so the tab's visibility and the connection don't re-render the list.
+ */
+function MarkRead({ chatId, end }: { chatId: string; end: number | undefined }) {
+  const queryClient = useQueryClient()
+  const visible = useSyncExternalStore(onVisibility, () => document.visibilityState === 'visible')
+  const connection = useConnection()
+  useEffect(() => {
+    if (visible && end) markRead(queryClient, chatId, end)
+  }, [queryClient, chatId, end, visible, connection])
+
+  return null
 }
 
 /** One message: its bubble (or the line left by a delete), its reactions, and what's under it. */

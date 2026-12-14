@@ -21,7 +21,6 @@ export function Sidebar({ user, className }: { user: Session['user']; className?
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const inbox = useQuery(inboxQuery)
-  const typing = useTyping()
   const [search, setSearch] = useState('')
 
   const signOut = useMutation({
@@ -73,47 +72,7 @@ export function Sidebar({ user, className }: { user: Session['user']; className?
           </p>
         )}
         {items.map((item) => (
-          <Link
-            key={item.chatId}
-            to="/c/$chatId"
-            params={{ chatId: item.chatId }}
-            className="group flex items-center gap-3 rounded-[14px] p-2.5 transition-colors hover:bg-wash data-[status=active]:bg-ink"
-          >
-            {/* A group you're no longer in fades (Paper: "Groups: receipts, leaving, deleting"). */}
-            <Avatar
-              id={item.kind === 'dm' ? item.peer.id : item.chatId}
-              image={item.kind === 'dm' ? item.peer.image : null}
-              className={cn(item.kind === 'group' && !item.active && 'opacity-45')}
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-[15px] leading-[18px] font-semibold group-data-[status=active]:text-paper">
-                {title(item)}
-              </span>
-              <span
-                className={cn(
-                  'truncate text-sm leading-[18px] text-muted-foreground group-data-[status=active]:text-paper/65',
-                  item.unread > 0 && 'font-medium text-ink',
-                  typing[item.chatId]?.length && 'font-medium text-cobalt-text group-data-[status=active]:text-cobalt'
-                )}
-              >
-                {typing[item.chatId]?.length ? 'typing…' : preview(item, user.id)}
-              </span>
-            </div>
-            <div className="flex w-11 shrink-0 flex-col items-end gap-1.5 self-start pt-0.5">
-              <span className="text-xs leading-4 whitespace-nowrap text-muted-foreground group-data-[status=active]:text-paper/65">
-                {item.preview && formatShort(item.updatedAt)}
-              </span>
-              {/* Paper: "/ (home)". The open chat is being read, so it never shows a count. */}
-              {item.unread > 0 && (
-                <span
-                  aria-label={`${item.unread} unread`}
-                  className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-[1.5px] border-black bg-sun px-[7px] text-xs leading-4 font-bold text-black group-data-[status=active]:hidden"
-                >
-                  {item.unread > 99 ? '99+' : item.unread}
-                </span>
-              )}
-            </div>
-          </Link>
+          <InboxRow key={item.chatId} item={item} uid={user.id} />
         ))}
       </nav>
 
@@ -129,6 +88,54 @@ export function Sidebar({ user, className }: { user: Session['user']; className?
         </button>
       </div>
     </aside>
+  )
+}
+
+/** A chat in the list. It watches its own chat's typing, so typing elsewhere doesn't re-render the whole list. */
+function InboxRow({ item, uid }: { item: InboxItem; uid: string }) {
+  const typing = useTyping(item.chatId).length > 0
+
+  return (
+    <Link
+      to="/c/$chatId"
+      params={{ chatId: item.chatId }}
+      className="group flex items-center gap-3 rounded-[14px] p-2.5 transition-colors hover:bg-wash data-[status=active]:bg-ink"
+    >
+      {/* A group you're no longer in fades (Paper: "Groups: receipts, leaving, deleting"). */}
+      <Avatar
+        id={item.kind === 'dm' ? item.peer.id : item.chatId}
+        image={item.kind === 'dm' ? item.peer.image : null}
+        className={cn(item.kind === 'group' && !item.active && 'opacity-45')}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-[15px] leading-[18px] font-semibold group-data-[status=active]:text-paper">
+          {title(item)}
+        </span>
+        <span
+          className={cn(
+            'truncate text-sm leading-[18px] text-muted-foreground group-data-[status=active]:text-paper/65',
+            item.unread > 0 && 'font-medium text-ink',
+            typing && 'font-medium text-cobalt-text group-data-[status=active]:text-cobalt'
+          )}
+        >
+          {typing ? 'typing…' : preview(item, uid)}
+        </span>
+      </div>
+      <div className="flex w-11 shrink-0 flex-col items-end gap-1.5 self-start pt-0.5">
+        <span className="text-xs leading-4 whitespace-nowrap text-muted-foreground group-data-[status=active]:text-paper/65">
+          {item.preview && formatShort(item.updatedAt)}
+        </span>
+        {/* Paper: "/ (home)". The open chat is being read, so it never shows a count. */}
+        {item.unread > 0 && (
+          <span
+            aria-label={`${item.unread} unread`}
+            className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-[1.5px] border-black bg-sun px-[7px] text-xs leading-4 font-bold text-black group-data-[status=active]:hidden"
+          >
+            {item.unread > 99 ? '99+' : item.unread}
+          </span>
+        )}
+      </div>
+    </Link>
   )
 }
 
