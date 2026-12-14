@@ -43,6 +43,24 @@ export function withPending(chat: string, log: Message[], outbox: Pending[], uid
 }
 
 /**
+ * Each of `senders`' newest stored message, in one pass from the end: someone has read at least that far. Pending
+ * messages and group events don't count.
+ */
+export function newestSent<M extends Pick<LocalMessage, 'kind' | 'seq' | 'sender'>>(messages: M[], senders: string[]) {
+  const wanted = new Set(senders)
+  const newest = new Map<string, M>()
+
+  for (let i = messages.length - 1; i >= 0 && wanted.size; i--) {
+    const m = messages[i]
+
+    if (m.kind !== 'text' || m.seq === null || !wanted.delete(m.sender)) continue
+    newest.set(m.sender, m)
+  }
+
+  return newest
+}
+
+/**
  * What to send again on connect, in write order: this tab's outbox, which still holds its frames if IndexedDB failed
  * to store them, plus what other tabs left unsent in IndexedDB. This tab's copy of a frame wins. A frame the server
  * refused waits for Retry.

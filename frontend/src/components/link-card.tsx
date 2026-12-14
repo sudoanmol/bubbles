@@ -51,7 +51,7 @@ export function LinkCard({ link, mine }: { link: Link; mine: boolean }) {
           alt=""
           loading="lazy"
           // A broken image just leaves the text.
-          onError={(e) => e.currentTarget.remove()}
+          onError={(e) => (e.currentTarget.hidden = true)}
           className="h-[150px] w-full object-cover"
         />
       )}

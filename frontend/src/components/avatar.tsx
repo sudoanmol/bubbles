@@ -1,8 +1,11 @@
 import { cn } from 'cn'
-import { useId } from 'react'
 
 // Our palette: sun, gum, cobalt, mint, ink (Paper: "Default avatars").
 const colors = ['#FFD43B', '#FF7EB6', '#2E5BFF', '#1FAE6B', '#121212']
+
+// The face drawn on each color: black on a light one, white on a dark one. boring-avatars works this out from the
+// color's brightness (YIQ, black at 128 or more); these are its answers for our palette, in the same order.
+const faces = ['#000000', '#000000', '#FFFFFF', '#FFFFFF', '#FFFFFF']
 
 /** Their photo, or a face drawn from their id (a group's id for a group), so it never changes when they rename. */
 export function Avatar({ id, image, className }: { id: string; image?: string | null; className?: string }) {
@@ -42,17 +45,11 @@ function unit(n: number, range: number, place?: number) {
   return place && digit(n, place) % 2 === 0 ? -value : value
 }
 
-function contrast(hex: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-
-  return (r * 299 + g * 587 + b * 114) / 1000 >= 128 ? '#000000' : '#FFFFFF'
-}
-
+// The avatar's wrapper clips it to a circle, so the original's circular mask is left out.
 function Beam({ name }: { name: string }) {
-  const mask = useId()
   const n = hash(name)
   const wrapperColor = colors[n % colors.length]
-  const face = contrast(wrapperColor)
+  const face = faces[n % colors.length]
   const x0 = unit(n, 10, 1)
   const x = x0 < 5 ? x0 + S / 9 : x0
   const y0 = unit(n, 10, 2)
@@ -64,29 +61,24 @@ function Beam({ name }: { name: string }) {
 
   return (
     <svg viewBox={`0 0 ${S} ${S}`} fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
-      <mask id={mask} maskUnits="userSpaceOnUse" x={0} y={0} width={S} height={S}>
-        <rect width={S} height={S} rx={S * 2} fill="#FFFFFF" />
-      </mask>
-      <g mask={`url(#${mask})`}>
-        <rect width={S} height={S} fill={colors[(n + 13) % colors.length]} />
-        <rect
-          x="0"
-          y="0"
-          width={S}
-          height={S}
-          transform={`translate(${x} ${y}) rotate(${unit(n, 360)} ${S / 2} ${S / 2}) scale(${1 + unit(n, S / 12) / 10})`}
-          fill={wrapperColor}
-          rx={even(n, 1) ? S : S / 6}
-        />
-        <g transform={`translate(${faceX} ${faceY}) rotate(${unit(n, 10, 3)} ${S / 2} ${S / 2})`}>
-          {even(n, 2) ? (
-            <path d={`M15 ${19 + mouthSpread}c2 1 4 1 6 0`} stroke={face} fill="none" strokeLinecap="round" />
-          ) : (
-            <path d={`M13,${19 + mouthSpread} a1,0.75 0 0,0 10,0`} fill={face} />
-          )}
-          <rect x={14 - eyeSpread} y={14} width={1.5} height={2} rx={1} stroke="none" fill={face} />
-          <rect x={20 + eyeSpread} y={14} width={1.5} height={2} rx={1} stroke="none" fill={face} />
-        </g>
+      <rect width={S} height={S} fill={colors[(n + 13) % colors.length]} />
+      <rect
+        x="0"
+        y="0"
+        width={S}
+        height={S}
+        transform={`translate(${x} ${y}) rotate(${unit(n, 360)} ${S / 2} ${S / 2}) scale(${1 + unit(n, S / 12) / 10})`}
+        fill={wrapperColor}
+        rx={even(n, 1) ? S : S / 6}
+      />
+      <g transform={`translate(${faceX} ${faceY}) rotate(${unit(n, 10, 3)} ${S / 2} ${S / 2})`}>
+        {even(n, 2) ? (
+          <path d={`M15 ${19 + mouthSpread}c2 1 4 1 6 0`} stroke={face} fill="none" strokeLinecap="round" />
+        ) : (
+          <path d={`M13,${19 + mouthSpread} a1,0.75 0 0,0 10,0`} fill={face} />
+        )}
+        <rect x={14 - eyeSpread} y={14} width={1.5} height={2} rx={1} stroke="none" fill={face} />
+        <rect x={20 + eyeSpread} y={14} width={1.5} height={2} rx={1} stroke="none" fill={face} />
       </g>
     </svg>
   )
