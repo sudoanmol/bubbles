@@ -52,11 +52,11 @@ it('drops a card whose link was edited away while the page loaded', async () => 
 
 afterEach(() => vi.unstubAllGlobals())
 
-/** A page with this og:image, and the image itself, without the network. */
-const web = (imageType: string, image: BodyInit = 'pixel') =>
+/** A page with this og:image (one per test: a copied image is kept), and the image itself, without the network. */
+const web = (imageType: string, image: BodyInit = 'pixel', src = 'https://cdn.test/pixel') =>
   vi.stubGlobal('fetch', async (url: string) =>
     url.endsWith('.html')
-      ? new Response('<head><title>T</title><meta property="og:image" content="https://cdn.test/pixel"></head>', {
+      ? new Response(`<head><title>T</title><meta property="og:image" content="${src}"></head>`, {
           headers: { 'content-type': 'text/html' },
         })
       : new Response(image, { headers: { 'content-type': imageType, 'content-length': '5' } })
@@ -71,12 +71,74 @@ it("serves a card's image from R2, never from the page's host", async () => {
 })
 
 it("leaves out an image that isn't one we keep", async () => {
-  web('image/svg+xml')
+  web('image/svg+xml', 'pixel', 'https://cdn.test/svg')
   expect((await unfurl(env, 'https://page.test/svg.html'))?.image).toBe(null)
 })
 
 // A stated length is only a claim: a compressed body unpacks to more, and R2 must not fill with whatever a host sends.
 it('leaves out an image that turns out bigger than the upload limit', async () => {
-  web('image/png', new Uint8Array(MAX_UPLOAD_BYTES + 1))
+  web('image/png', new Uint8Array(MAX_UPLOAD_BYTES + 1), 'https://cdn.test/huge')
   expect((await unfurl(env, 'https://page.test/huge.html'))?.image).toBe(null)
+})
+
+// A character reference that names no character must not sink the card, or throw out of the page's own title.
+it('decodes character references, and puts U+FFFD for ones that are not characters', async () => {
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response('<head><title>A &amp; B &#x41; &#99999999; &#0; &#xD800; &#128512;</title></head>', {
+        headers: { 'content-type': 'text/html' },
+      })
+  )
+
+  expect((await unfurl(env, 'https://page.test/entities.html'))?.title).toBe('A & B A � � � 😀')
+})
+
+// Everything a card needs is in <head>; a long page after it isn't downloaded.
+it('stops reading a page at the end of its head', async () => {
+  let pulled = 0
+  let cancelled = false
+  const enc = new TextEncoder()
+
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            controller.enqueue(
+              enc.encode(pulled++ ? '<p>and on it goes</p>'.repeat(50) : '<head><title>T</title></head>')
+            )
+          },
+          cancel() {
+            cancelled = true
+          },
+        }),
+        { headers: { 'content-type': 'text/html' } }
+      )
+  )
+
+  expect((await unfurl(env, 'https://page.test/long.html'))?.title).toBe('T')
+  // The cap is 1 MB, about a thousand of these chunks; stopping at </head> takes a handful.
+  expect(pulled).toBeLessThan(50)
+  expect(cancelled).toBe(true)
+})
+
+it('does not fetch an image it already holds', async () => {
+  const src = 'https://cdn.test/held'
+  const key = `unfurl/${(await sha256(src)).slice(0, 26).toUpperCase()}`
+  await env.MEDIA.put(key, 'kept')
+  const fetched: string[] = []
+
+  vi.stubGlobal('fetch', async (url: string) => {
+    fetched.push(url)
+
+    return new Response(`<head><title>T</title><meta property="og:image" content="${src}"></head>`, {
+      headers: { 'content-type': 'text/html' },
+    })
+  })
+
+  expect((await unfurl(env, 'https://page.test/held.html'))?.image).toBe(`/api/media/${key}`)
+  expect(fetched).toEqual(['https://page.test/held.html'])
+  expect(await (await env.MEDIA.get(key))?.text()).toBe('kept')
 })

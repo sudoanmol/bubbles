@@ -37,6 +37,12 @@ export async function unfurl(env: CloudflareBindings, url: string): Promise<Link
  * can't be fetched, isn't an image we keep or is over the upload limit; the card goes without.
  */
 async function copyImage(env: CloudflareBindings, src: string) {
+  // The media route's ids are 26 capitals and digits.
+  const key = `unfurl/${(await sha256(src)).slice(0, 26).toUpperCase()}`
+
+  // Copied for an earlier card (this page's, once its card was lost, or another page's using the same image).
+  if (await env.MEDIA.head(key)) return mediaUrl(key)
+
   const res = await fetch(src, {
     headers: { 'user-agent': USER_AGENT, accept: 'image/*' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -53,8 +59,6 @@ async function copyImage(env: CloudflareBindings, src: string) {
   const image = await readUpTo(res.body, MAX_UPLOAD_BYTES)
 
   if (!image) return null
-  // The media route's ids are 26 capitals and digits.
-  const key = `unfurl/${(await sha256(src)).slice(0, 26).toUpperCase()}`
   await env.MEDIA.put(key, image, { httpMetadata: { contentType: type } })
 
   return mediaUrl(key)
@@ -109,6 +113,7 @@ async function fetchCard(env: CloudflareBindings, url: string): Promise<Link | n
 
   const meta = new Map<string, string>()
   let title = ''
+  let headDone = false
 
   const page = new HTMLRewriter()
     .on('meta', {
@@ -119,6 +124,13 @@ async function fetchCard(env: CloudflareBindings, url: string): Promise<Link | n
         if (name && content && !meta.has(name.toLowerCase())) meta.set(name.toLowerCase(), decode(content.trim()))
       },
     })
+    .on('head', {
+      element(el) {
+        el.onEndTag(() => {
+          headDone = true
+        })
+      },
+    })
     .on('head > title', {
       text(t) {
         title += t.text
@@ -127,9 +139,9 @@ async function fetchCard(env: CloudflareBindings, url: string): Promise<Link | n
     .transform(res)
     .body!.getReader()
 
-  // The handlers run as the page is read; nothing read is kept.
-  // ponytail: reads on past </head> up to the cap; stop there if big pages cost too much.
-  for (let read = 0; read < MAX_PAGE_BYTES;) {
+  // The handlers run as the page is read; nothing read is kept. Its tags are in <head>, so reading stops there. A page
+  // with no </head> is read up to the cap.
+  for (let read = 0; read < MAX_PAGE_BYTES && !headDone;) {
     const { done, value } = await page.read()
 
     if (done) break
@@ -164,10 +176,14 @@ const ENTITIES = new Map([
   ['nbsp', ' '],
 ])
 
+/** A numeric entity's character; anything that isn't a character (zero, a surrogate, past U+10FFFF) is U+FFFD, as in HTML. */
+const codePoint = (n: number) =>
+  n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : '\uFFFD'
+
 /** HTMLRewriter hands text and attributes over as written, entities and all. */
 const decode = (s: string) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) =>
     e[0] !== '#'
       ? (ENTITIES.get(e.toLowerCase()) ?? whole)
-      : String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1)))
+      : codePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1)))
   )
