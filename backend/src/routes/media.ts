@@ -9,26 +9,14 @@ import { MAX_UPLOAD_BYTES } from '../protocol'
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'audio/mp4', 'audio/webm', 'audio/ogg'])
 const Id = /^[0-9A-Z]{26}$/
 
-/**
- * The bytes a Range header asks for in a file of `size`, or 'unsatisfiable' if none exist. One we can't read (several
- * ranges, or nonsense) is ignored, which answers with the whole file.
- */
-function byteRange(header: string | undefined, size: number) {
-  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(header ?? '') ?? []
+/** The first and last byte an R2 object body holds: its `range`, or all of it when none was applied. */
+function span({ range, size }: R2ObjectBody) {
+  if (!range) return { first: 0, last: size - 1 }
+  // The runtime fills all three, so check the values, not the keys.
+  const { offset, length, suffix }: { offset?: number; length?: number; suffix?: number } = range
+  const first = suffix === undefined ? (offset ?? 0) : Math.max(size - suffix, 0)
 
-  if (!from && !to) return null
-
-  // "bytes=-3": the last three.
-  if (!from) {
-    const length = Math.min(Number(to), size)
-
-    return length ? { offset: size - length, length } : 'unsatisfiable'
-  }
-
-  const offset = Number(from)
-  const end = to ? Math.min(Number(to), size - 1) : size - 1
-
-  return offset <= end ? { offset, length: end - offset + 1 } : 'unsatisfiable'
+  return { first, last: Math.min(first + (length ?? size - first), size) - 1 }
 }
 
 /**
@@ -49,7 +37,12 @@ export const media = new Hono<AppEnv>()
     if (!Id.test(id) || !TYPES.has(type.split(';')[0].trim().toLowerCase()))
       throw new HTTPException(400, { message: "That file type isn't allowed" })
 
-    if (!(size <= MAX_UPLOAD_BYTES)) throw new HTTPException(413, { message: 'Files can be up to 10 MB' })
+    if (!Number.isInteger(size) || size > MAX_UPLOAD_BYTES)
+      throw new HTTPException(413, { message: 'Files can be up to 10 MB' })
+
+    const body = c.req.raw.body
+
+    if (!body || !size) throw new HTTPException(400, { message: 'That file is empty' })
     const key = `${c.var.uid}/${id}`
 
     if (await c.env.MEDIA.head(key)) return c.body(null, 204)
@@ -57,24 +50,35 @@ export const media = new Hono<AppEnv>()
     // ponytail: counts uploads, not bytes; a per-user storage quota if 10 MB files at this rate ever cost too much.
     if (!isLocal(c.env) && !(await userDO(c.env, c.var.uid).upload()))
       throw new HTTPException(429, { message: 'Too many uploads. Try again in a minute.' })
-    const body = await c.req.arrayBuffer()
 
-    if (body.byteLength > MAX_UPLOAD_BYTES) throw new HTTPException(413, { message: 'Files can be up to 10 MB' })
-    await c.env.MEDIA.put(key, body, { httpMetadata: { contentType: type } })
+    // Streamed into R2, not held in memory, and the stream fails if the body isn't exactly as long as it said.
+    const exact = new FixedLengthStream(size)
+
+    void body.pipeTo(exact.writable).catch(() => {})
+    await c.env.MEDIA.put(key, exact.readable, { httpMetadata: { contentType: type } })
 
     return c.body(null, 204)
   })
   .get('/:uid/:id', async (c) => {
     const id = c.req.param('id')
     const key = `${c.req.param('uid')}/${id}`
-    const found = Id.test(id) ? await c.env.MEDIA.head(key) : null
 
-    if (!found) throw new HTTPException(404, { message: 'Not found' })
-    // A byte range when asked for one: an audio player needs it to jump into a voice message it hasn't downloaded.
-    const range = byteRange(c.req.header('range'), found.size)
+    if (!Id.test(id)) throw new HTTPException(404, { message: 'Not found' })
 
-    if (range === 'unsatisfiable') return c.body(null, 416, { 'content-range': `bytes */${found.size}` })
-    const obj = await c.env.MEDIA.get(key, range ? { range } : undefined)
+    // R2 reads the Range header itself: one byte range, or the whole file when it's several or nonsense.
+    let obj: R2ObjectBody | null
+
+    try {
+      obj = await c.env.MEDIA.get(key, { range: c.req.raw.headers })
+    } catch (error) {
+      if (!String(error).includes('(10039)')) throw error
+      // R2 reports bytes that don't exist this way. (Local R2 never does for a header; it sends the whole file.)
+      const found = await c.env.MEDIA.head(key)
+
+      if (!found) throw new HTTPException(404, { message: 'Not found' })
+
+      return c.body(null, 416, { 'content-range': `bytes */${found.size}` })
+    }
 
     if (!obj) throw new HTTPException(404, { message: 'Not found' })
 
@@ -87,10 +91,10 @@ export const media = new Hono<AppEnv>()
       etag: obj.httpEtag,
     }
 
-    if (!range) return c.body(obj.body, 200, headers)
+    // A byte range when asked for one: an audio player needs it to jump into a voice message it hasn't downloaded.
+    const { first, last } = span(obj)
 
-    return c.body(obj.body, 206, {
-      ...headers,
-      'content-range': `bytes ${range.offset}-${range.offset + range.length - 1}/${found.size}`,
-    })
+    if (first === 0 && last === obj.size - 1) return c.body(obj.body, 200, headers)
+
+    return c.body(obj.body, 206, { ...headers, 'content-range': `bytes ${first}-${last}/${obj.size}` })
   })
