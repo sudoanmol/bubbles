@@ -23,6 +23,7 @@ frontend/   Worker `bubbles` (public): single-page app on TanStack Router, React
   src/lib/                api + sync (api.ts), pure log rules (log.ts), IndexedDB store (store.ts), socket + outbox (socket.ts), session, auth, time
   src/components/ui/      shadcn components; we own and restyle them
 .github/workflows/deploy.yml  CI: checks every push and pull request; deploys main to Cloudflare
+tools/size.ts   first-load JS and CSS of a chat, from the build manifest (`pnpm size`)
 tests/chaos.ts  chaos test for the delivery protocol (`pnpm chaos`)
 tests/rules.ts  the pure log and inbox rules under every arrival order
 tests/store.ts  the IndexedDB store (fake-indexeddb): rev guard, outbox across reloads, sign-out with two tabs open
@@ -41,6 +42,7 @@ tools/oxlint/anti-slop/  vendored anti-slop lint rules, ours to edit (source com
 | Typecheck            | `pnpm typecheck`                                                                                                             |
 | Build                | `pnpm build`                                                                                                                 |
 | Lint / format        | `pnpm lint`, `pnpm fmt` (oxlint + oxfmt; also run on pre-commit via husky + lint-staged)                                     |
+| First-load size      | `pnpm size` after `pnpm build` (JS and CSS a first load of `/c/$chatId` fetches, gzipped and raw)                            |
 | Dead code            | `pnpm knip` (unused files, exports and dependencies; config in `knip.jsonc`; also run on pre-commit)                         |
 | Worker binding types | `pnpm -C <pkg> cf-typegen` after editing that package's `wrangler.jsonc`                                                     |
 
@@ -172,14 +174,14 @@ Each phase lists what to build and when it counts as done.
 
 ## Performance budget
 
-| Metric                                    | Target             | How it's measured                                                                                                                                                                                                      |
-| ----------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| JS on the first load of a chat            | < 175 KB gzip      | Production build (`vite preview`), JS fetched when opening `/c/$chatId`, gzipped; check in CI. 171 KB after photos, link cards and avatars (162 after phase 3 groups); React (71) + TanStack Router (30) are the floor |
-| Time to first chat visible (warm cache)   | < 150 ms           | `performance.mark` → Analytics Engine                                                                                                                                                                                  |
-| Send → ack, p50 (same region)             | < 50 ms            | Client timing per message                                                                                                                                                                                              |
-| Send → peer receive, p99 (same continent) | < 150 ms           | Server timestamp vs. client receive time                                                                                                                                                                               |
-| Messages lost or duplicated under chaos   | 0                  | Chaos test suite                                                                                                                                                                                                       |
-| Inbox load                                | 1 DO read, < 30 ms | Worker timing                                                                                                                                                                                                          |
+| Metric                                    | Target             | How it's measured                                                                                                                                                                                                                                                           |
+| ----------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JS on the first load of a chat            | < 175 KB gzip      | `pnpm size` after `pnpm build`: the entry chunk, the `_app` and `/c/$chatId` route chunks and their static imports, gzipped (KB = 1024 bytes); also prints the CSS. 172 KB after voice messages (162 after phase 3 groups); React (71) + TanStack Router (30) are the floor |
+| Time to first chat visible (warm cache)   | < 150 ms           | `performance.mark` → Analytics Engine                                                                                                                                                                                                                                       |
+| Send → ack, p50 (same region)             | < 50 ms            | Client timing per message                                                                                                                                                                                                                                                   |
+| Send → peer receive, p99 (same continent) | < 150 ms           | Server timestamp vs. client receive time                                                                                                                                                                                                                                    |
+| Messages lost or duplicated under chaos   | 0                  | Chaos test suite                                                                                                                                                                                                                                                            |
+| Inbox load                                | 1 DO read, < 30 ms | Worker timing                                                                                                                                                                                                                                                               |
 
 ## Differentiators (each needs proof, not just a claim)
 

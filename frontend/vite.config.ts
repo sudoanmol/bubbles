@@ -8,6 +8,8 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   server: { port: 3100, strictPort: true },
+  // `pnpm size` reads the manifest to measure the JS a first load of a chat fetches.
+  build: { manifest: true },
   plugins: [
     cloudflare(),
     tailwindcss(),

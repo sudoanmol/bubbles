@@ -14,6 +14,7 @@
     "knip": "knip",
     "prepare": "husky",
     "chaos": "node tests/chaos.ts",
+    "size": "node tools/size.ts",
     "test": "node tests/rules.ts && node tests/store.ts && pnpm -C backend test"
   },
   "devDependencies": {
