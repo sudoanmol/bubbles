@@ -38,9 +38,27 @@ export async function prepare(file: File, uid: string): Promise<Upload> {
 // This device's own photos and recordings load from memory, so sending one never waits on (or refetches from) the server.
 const local = new Map<string, string>()
 
-/** Shows a photo or plays a recording from its file until the page closes. */
+/** Shows a photo or plays a recording from its file, until it's released or the page closes. */
 export function keep({ key, blob }: Media) {
   if (!local.has(key)) local.set(key, URL.createObjectURL(blob))
+}
+
+/**
+ * Lets go of a file that was never sent: a photo taken out of the tray, a recording thrown away. Never one that was
+ * sent, which the chat keeps showing from memory.
+ */
+export function release(key: string) {
+  const url = local.get(key)
+
+  if (url === undefined) return
+  URL.revokeObjectURL(url)
+  local.delete(key)
+}
+
+/** Lets go of every file this account kept (on sign out). */
+export function releaseAll() {
+  for (const url of local.values()) URL.revokeObjectURL(url)
+  local.clear()
 }
 
 export const mediaSrc = (key: string) => local.get(key) ?? mediaUrl(key)
@@ -89,7 +107,11 @@ function put(u: Media) {
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', mediaUrl(u.key.split('/')[1]))
     xhr.setRequestHeader('content-type', u.blob.type)
-    xhr.upload.onprogress = (e) => setProgress(u.key, e.loaded / e.total)
+    // Without a known total there's nothing to show a fraction of; the ring waits at 0 until it's done.
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) setProgress(u.key, e.loaded / e.total)
+    }
+
     xhr.onload = () => {
       if (xhr.status < 300) return resolve(setProgress(u.key, 1))
 

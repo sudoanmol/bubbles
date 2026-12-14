@@ -15,6 +15,7 @@ import { sessionQuery, signOut as requestSignOut, type Session } from '@/lib/ses
 import { deleteStore } from '@/lib/store'
 import { formatShort } from '@/lib/time'
 import { useTyping } from '@/lib/typing'
+import { releaseAll } from '@/lib/upload'
 
 export function Sidebar({ user, className }: { user: Session['user']; className?: string }) {
   const queryClient = useQueryClient()
@@ -28,6 +29,7 @@ export function Sidebar({ user, className }: { user: Session['user']; className?
     onSuccess: async () => {
       // Nothing of this account stays on the device. Not awaited: another tab can hold the deletion up for a moment.
       void deleteStore()
+      releaseAll()
       queryClient.clear()
       queryClient.setQueryData(sessionQuery.queryKey, null)
       await navigate({ to: '/login', search: { mode: 'signin' } })

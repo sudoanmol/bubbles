@@ -26,7 +26,15 @@ export function usePlayer(voice: Voice) {
   const [at, setAt] = useState(0)
   const [failed, setFailed] = useState(false)
 
-  useEffect(() => () => audio.current?.pause(), [])
+  // Gone from the screen: stop, and don't leave the next one to pause a player nobody can see.
+  useEffect(
+    () => () => {
+      audio.current?.pause()
+
+      if (playing === audio.current) playing = undefined
+    },
+    []
+  )
 
   const load = () => {
     if (audio.current) return audio.current

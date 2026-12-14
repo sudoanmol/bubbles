@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ulid } from 'ulid'
 
 import { clock, PlayButton, usePlayer, Waveform } from '@/components/voice-note'
-import { keep, type Recording } from '@/lib/upload'
+import { keep, release as forget, type Recording } from '@/lib/upload'
 
 // AAC in MP4 (Chrome, Safari) plays in every browser. Firefox records only Opus, which Safari 18.4+ plays too.
 // ponytail: a Firefox recording won't play on older Safari; transcode on the server if that comes up.
@@ -145,11 +145,17 @@ export default function VoiceRecorder({
 
   const send = () => (clip ? onSend(clip) : finish(onSend))
 
+  // Thrown away: a clip being listened back to lets go of its file.
+  const discard = () => {
+    if (clip) forget(clip.key)
+    onCancel()
+  }
+
   const keys = useEffectEvent((e: KeyboardEvent) => {
     // Only with focus here or nowhere: these keys mean something else in the search box or a dialog.
     if (e.target instanceof Node && e.target !== document.body && !root.current?.contains(e.target)) return
 
-    if (e.key === 'Escape') return onCancel()
+    if (e.key === 'Escape') return discard()
 
     // Enter on a focused button presses it.
     if (e.target instanceof Element && e.target.closest('button')) return
@@ -171,7 +177,7 @@ export default function VoiceRecorder({
       <button
         type="button"
         aria-label="Discard voice message"
-        onClick={onCancel}
+        onClick={discard}
         className="relative -top-1 flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-paper text-danger shadow-[2px_2px_0_var(--color-ink)]"
       >
         <Trash2Icon className="size-5" strokeWidth={2.25} />
